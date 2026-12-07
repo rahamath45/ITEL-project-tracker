@@ -179,4 +179,41 @@ async function getCurrentUser(req, res, next) {
   }
 }
 
-module.exports = { register, login, getCurrentUser };
+async function changePassword(req, res, next) {
+  try {
+    const { currentPassword, newPassword } = req.body;
+    if (!currentPassword || !newPassword) {
+      return res.status(400).json({ error: 'Current and new passwords are required' });
+    }
+    const pwError = validateStrongPassword(newPassword);
+    if (pwError) {
+      return res.status(400).json({ error: pwError });
+    }
+
+    const { rows } = await db.query('SELECT * FROM people WHERE id = $1', [req.user.id]);
+    if (!rows.length) {
+      return res.status(404).json({ error: 'User not found' });
+    }
+
+    const valid = verifyPassword(currentPassword, rows[0].password_hash);
+    if (!valid) {
+      return res.status(401).json({ error: 'Current password is incorrect' });
+    }
+
+    const newHash = hashPassword(newPassword);
+    await db.query('UPDATE people SET password_hash = $1 WHERE id = $2', [newHash, req.user.id]);
+
+    await recordActivity(db, {
+      actor_id: req.user.id,
+      entity_type: 'auth',
+      action: 'Changed password',
+      details: `${rows[0].name} updated account password`,
+    });
+
+    res.json({ updated: true });
+  } catch (err) {
+    next(err);
+  }
+}
+
+module.exports = { register, login, getCurrentUser, changePassword };

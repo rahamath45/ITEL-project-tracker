@@ -9,6 +9,7 @@ import {
   CheckCheck,
   History,
   MessageSquare,
+  KeyRound,
 } from 'lucide-react';
 import { api } from '../../api/client';
 import ItelLogo from './ItelLogo';
@@ -29,6 +30,7 @@ export default function TopBar({
   onOpenInviteModal,
   onOpenNewProject,
   onOpenActivityLog,
+  onOpenChangePassword,
   onLogout,
 }) {
   const [query, setQuery] = useState('');
@@ -511,6 +513,17 @@ export default function TopBar({
                   </div>
                 )}
               </div>
+              <button
+                type="button"
+                className="dropdown-item"
+                onClick={() => {
+                  setOpenMenu(null);
+                  onOpenChangePassword();
+                }}
+              >
+                <KeyRound size={14} />
+                <span>Change Password</span>
+              </button>
               <button
                 type="button"
                 className="dropdown-item danger"

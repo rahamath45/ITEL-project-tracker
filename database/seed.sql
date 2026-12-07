@@ -103,4 +103,18 @@ BEGIN
         LEFT JOIN item_activity ia ON ia.item_id = i.id
         LEFT JOIN people pe ON pe.id = ia.actor_id;
     END IF;
+
+    IF NOT EXISTS (SELECT 1 FROM automation_rules) THEN
+        INSERT INTO automation_rules (project_id, trigger_text, action_text, enabled, created_by)
+        SELECT id, 'When Status changes to Done', 'Log completion in Activity Log & notify assignees', TRUE, owner_id
+        FROM projects WHERE name = 'HASHTIC' LIMIT 1;
+
+        INSERT INTO automation_rules (project_id, trigger_text, action_text, enabled, created_by)
+        SELECT id, 'When a Subitem is created', 'Automatically expand parent Item row', TRUE, owner_id
+        FROM projects WHERE name = 'HASHTIC' LIMIT 1;
+
+        INSERT INTO automation_rules (project_id, trigger_text, action_text, enabled, created_by)
+        SELECT id, 'When Status changes to Stuck', 'Highlight blocker in Board Pulse KPIs', TRUE, owner_id
+        FROM projects WHERE name = 'HASHTIC' LIMIT 1;
+    END IF;
 END $$;

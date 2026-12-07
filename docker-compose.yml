@@ -3,10 +3,12 @@ services:
     image: postgres:16-alpine
     container_name: hashtic-postgres
     restart: unless-stopped
+    env_file:
+      - .env
     environment:
-      POSTGRES_USER: ${PGUSER:-postgres}
-      POSTGRES_PASSWORD: ${PGPASSWORD:-postgres}
-      POSTGRES_DB: ${PGDATABASE:-hashtic_board}
+      POSTGRES_USER: ${PGUSER:?PGUSER is required in .env}
+      POSTGRES_PASSWORD: ${PGPASSWORD:?PGPASSWORD is required in .env}
+      POSTGRES_DB: ${PGDATABASE:?PGDATABASE is required in .env}
     ports:
       - "${PGPORT:-5435}:5432"
     volumes:
@@ -14,7 +16,7 @@ services:
       - ./database/schema.sql:/docker-entrypoint-initdb.d/01_schema.sql:ro
       - ./database/seed.sql:/docker-entrypoint-initdb.d/02_seed.sql:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${PGUSER:-postgres} -d ${PGDATABASE:-hashtic_board}"]
+      test: ["CMD-SHELL", "pg_isready -U ${PGUSER} -d ${PGDATABASE}"]
       interval: 5s
       timeout: 5s
       retries: 10
@@ -28,15 +30,20 @@ services:
     depends_on:
       db:
         condition: service_healthy
+    env_file:
+      - .env
     environment:
-      PORT: 5000
+      PORT: ${BACKEND_PORT:-5000}
       PGHOST: db
       PGPORT: 5432
-      PGUSER: ${PGUSER:-postgres}
-      PGPASSWORD: ${PGPASSWORD:-postgres}
-      PGDATABASE: ${PGDATABASE:-hashtic_board}
+      PGUSER: ${PGUSER:?PGUSER is required in .env}
+      PGPASSWORD: ${PGPASSWORD:?PGPASSWORD is required in .env}
+      PGDATABASE: ${PGDATABASE:?PGDATABASE is required in .env}
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET is required in .env}
+      JWT_TTL_SECONDS: ${JWT_TTL_SECONDS:-604800}
+      CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost:5173}
     ports:
-      - "5000:5000"
+      - "${BACKEND_PORT:-5000}:5000"
 
   frontend:
     build:
@@ -47,7 +54,7 @@ services:
     depends_on:
       - backend
     ports:
-      - "5173:80"
+      - "${FRONTEND_PORT:-5173}:80"
 
 volumes:
   hashtic_pgdata:

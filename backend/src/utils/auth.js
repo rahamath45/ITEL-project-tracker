@@ -1,7 +1,13 @@
 const crypto = require('crypto');
 
-const TOKEN_SECRET = process.env.JWT_SECRET || 'hashtic_flow_jwt_secret_change_in_prod';
-const TOKEN_TTL_SECONDS = 60 * 60 * 24 * 7; // 7 days
+function getTokenSecret() {
+  if (process.env.JWT_SECRET) {
+    return process.env.JWT_SECRET;
+  }
+  throw new Error('JWT_SECRET environment variable is required');
+}
+
+const TOKEN_TTL_SECONDS = Number(process.env.JWT_TTL_SECONDS || 604800);
 
 function hashPassword(password) {
   const salt = crypto.randomBytes(16).toString('hex');
@@ -29,7 +35,7 @@ function signToken(payload) {
     exp: Math.floor(Date.now() / 1000) + TOKEN_TTL_SECONDS,
   });
   const signature = crypto
-    .createHmac('sha256', TOKEN_SECRET)
+    .createHmac('sha256', getTokenSecret())
     .update(`${header}.${body}`)
     .digest('base64url');
   return `${header}.${body}.${signature}`;
@@ -41,7 +47,7 @@ function verifyToken(token) {
   if (parts.length !== 3) return null;
   const [header, body, sig] = parts;
   const expectedSig = crypto
-    .createHmac('sha256', TOKEN_SECRET)
+    .createHmac('sha256', getTokenSecret())
     .update(`${header}.${body}`)
     .digest('base64url');
 

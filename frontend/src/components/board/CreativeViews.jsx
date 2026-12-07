@@ -1,14 +1,15 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import {
   CheckCircle2,
   Clock,
-  AlertTriangle,
   Zap,
   Plus,
   User,
   BarChart3,
   ArrowRight,
+  Trash2,
 } from 'lucide-react';
+import { api } from '../../api/client';
 import { STATUS_OPTIONS, getStatusColor, formatBoardDate } from '../../utils/constants';
 
 export function MyWorkView({ groups, people, currentUser, onUpdateItem }) {
@@ -313,42 +314,59 @@ export function InsightsView({ groups, people }) {
   );
 }
 
-export function AutomateView() {
-  const [rules, setRules] = useState([
-    {
-      id: 1,
-      trigger: 'When Status changes to Done',
-      action: 'Log completion in Activity Log & notify assignees',
-      enabled: true,
-    },
-    {
-      id: 2,
-      trigger: 'When a Subitem is created',
-      action: 'Automatically expand parent Item row',
-      enabled: true,
-    },
-    {
-      id: 3,
-      trigger: 'When Status changes to Stuck',
-      action: 'Highlight blocker in Board Pulse KPIs',
-      enabled: true,
-    },
-  ]);
+export function AutomateView({ project }) {
+  const [rules, setRules] = useState([]);
+  const [loading, setLoading] = useState(true);
   const [triggerText, setTriggerText] = useState('When Person is assigned');
   const [actionText, setActionText] = useState('Send workspace notification');
 
-  const addRule = (e) => {
+  const loadRules = useCallback(async () => {
+    setLoading(true);
+    try {
+      const data = await api.getAutomations(project?.id);
+      setRules(data);
+    } catch (err) {
+      console.error(err);
+    } finally {
+      setLoading(false);
+    }
+  }, [project?.id]);
+
+  useEffect(() => {
+    loadRules();
+  }, [loadRules]);
+
+  const addRule = async (e) => {
     e.preventDefault();
     if (!triggerText.trim() || !actionText.trim()) return;
-    setRules((prev) => [
-      ...prev,
-      {
-        id: Date.now(),
-        trigger: triggerText.trim(),
-        action: actionText.trim(),
-        enabled: true,
-      },
-    ]);
+    try {
+      const created = await api.createAutomation({
+        project_id: project?.id,
+        trigger_text: triggerText.trim(),
+        action_text: actionText.trim(),
+      });
+      setRules((prev) => [...prev, created]);
+    } catch (err) {
+      console.error(err);
+    }
+  };
+
+  const toggleRule = async (rule) => {
+    try {
+      const updated = await api.updateAutomation(rule.id, { enabled: !rule.enabled });
+      setRules((prev) => prev.map((x) => (x.id === rule.id ? updated : x)));
+    } catch (err) {
+      console.error(err);
+    }
+  };
+
+  const removeRule = async (ruleId) => {
+    try {
+      await api.deleteAutomation(ruleId);
+      setRules((prev) => prev.filter((x) => x.id !== ruleId));
+    } catch (err) {
+      console.error(err);
+    }
   };
 
   return (
@@ -359,7 +377,7 @@ export function AutomateView() {
           <h3 style={{ fontSize: 16, fontWeight: 700 }}>Workflow Automations</h3>
         </div>
         <p style={{ fontSize: 13, color: '#64748b', marginBottom: 14 }}>
-          Create trigger-action rules to automate updates across your project board.
+          Create trigger-action rules saved in PostgreSQL for {project?.name || 'your board'}.
         </p>
 
         <form onSubmit={addRule} style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
@@ -390,59 +408,69 @@ export function AutomateView() {
         </form>
       </div>
 
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-        {rules.map((r) => (
-          <div
-            key={r.id}
-            style={{
-              background: '#ffffff',
-              border: '1px solid #e2e8f0',
-              borderRadius: 10,
-              padding: '14px 16px',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              gap: 12,
-            }}
-          >
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-              <span
-                style={{
-                  background: '#eff6ff',
-                  color: '#2563eb',
-                  fontWeight: 600,
-                  fontSize: 12.5,
-                  padding: '4px 10px',
-                  borderRadius: 6,
-                }}
-              >
-                {r.trigger}
-              </span>
-              <ArrowRight size={14} color="#94a3b8" />
-              <span style={{ fontSize: 13.5, fontWeight: 500 }}>{r.action}</span>
-            </div>
-
-            <button
-              type="button"
-              onClick={() =>
-                setRules((prev) =>
-                  prev.map((x) => (x.id === r.id ? { ...x, enabled: !x.enabled } : x))
-                )
-              }
+      {loading ? (
+        <div style={{ color: '#64748b', padding: 12 }}>Loading automation rules...</div>
+      ) : (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+          {rules.map((r) => (
+            <div
+              key={r.id}
               style={{
-                padding: '5px 12px',
-                borderRadius: 999,
-                fontSize: 12,
-                fontWeight: 600,
-                background: r.enabled ? '#dcfce7' : '#f1f5f9',
-                color: r.enabled ? '#15803d' : '#64748b',
+                background: '#ffffff',
+                border: '1px solid #e2e8f0',
+                borderRadius: 10,
+                padding: '14px 16px',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: 12,
               }}
             >
-              {r.enabled ? 'Active' : 'Paused'}
-            </button>
-          </div>
-        ))}
-      </div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                <span
+                  style={{
+                    background: '#eff6ff',
+                    color: '#2563eb',
+                    fontWeight: 600,
+                    fontSize: 12.5,
+                    padding: '4px 10px',
+                    borderRadius: 6,
+                  }}
+                >
+                  {r.trigger_text}
+                </span>
+                <ArrowRight size={14} color="#94a3b8" />
+                <span style={{ fontSize: 13.5, fontWeight: 500 }}>{r.action_text}</span>
+              </div>
+
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <button
+                  type="button"
+                  onClick={() => toggleRule(r)}
+                  style={{
+                    padding: '5px 12px',
+                    borderRadius: 999,
+                    fontSize: 12,
+                    fontWeight: 600,
+                    background: r.enabled ? '#dcfce7' : '#f1f5f9',
+                    color: r.enabled ? '#15803d' : '#64748b',
+                  }}
+                >
+                  {r.enabled ? 'Active' : 'Paused'}
+                </button>
+                <button
+                  type="button"
+                  className="icon-btn"
+                  title="Delete automation rule"
+                  onClick={() => removeRule(r.id)}
+                >
+                  <Trash2 size={14} color="#64748b" />
+                </button>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

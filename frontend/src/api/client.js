@@ -1,4 +1,4 @@
-const API_BASE = '/api';
+const API_BASE = import.meta.env.VITE_API_BASE_URL || '/api';
 const TOKEN_KEY = 'hashtic_auth_token';
 
 export function getAuthToken() {
@@ -25,6 +25,10 @@ async function request(path, options = {}) {
   });
 
   if (!res.ok) {
+    if (res.status === 401 && !path.startsWith('/auth/login') && !path.startsWith('/auth/register')) {
+      setAuthToken(null);
+      window.dispatchEvent(new Event('auth:expired'));
+    }
     let errorMessage = `Request failed (${res.status})`;
     try {
       const data = await res.json();
@@ -45,6 +49,8 @@ export const api = {
   login: (payload) =>
     request('/auth/login', { method: 'POST', body: JSON.stringify(payload) }),
   getMe: () => request('/auth/me'),
+  changePassword: (payload) =>
+    request('/auth/change-password', { method: 'POST', body: JSON.stringify(payload) }),
 
   // Health
   health: () => request('/health'),
@@ -141,4 +147,14 @@ export const api = {
     request('/people', { method: 'POST', body: JSON.stringify(payload) }),
   deletePerson: (personId) =>
     request(`/people/${personId}`, { method: 'DELETE' }),
+
+  // Automations
+  getAutomations: (projectId) =>
+    request(`/automations${projectId ? `?projectId=${projectId}` : ''}`),
+  createAutomation: (payload) =>
+    request('/automations', { method: 'POST', body: JSON.stringify(payload) }),
+  updateAutomation: (id, payload) =>
+    request(`/automations/${id}`, { method: 'PATCH', body: JSON.stringify(payload) }),
+  deleteAutomation: (id) =>
+    request(`/automations/${id}`, { method: 'DELETE' }),
 };

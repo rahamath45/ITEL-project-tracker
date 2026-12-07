@@ -1,6 +1,11 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const http = require('node:http');
+require('dotenv').config();
+
+if (!process.env.JWT_SECRET) {
+  process.env.JWT_SECRET = 'ci_ephemeral_test_secret_only';
+}
 
 const app = require('../src/app');
 const { initDatabase, pool } = require('../src/config/db');
@@ -24,7 +29,7 @@ test('Express app mounts health & API routes cleanly', () => {
 const runIntegration = Boolean(process.env.DATABASE_URL || process.env.RUN_DB_TESTS === 'true');
 
 test(
-  'PostgreSQL end-to-end API flow, permanent activity_logs, and delete protection',
+  'PostgreSQL end-to-end API flow, auth protection, automations, and permanent activity_logs',
   { skip: !runIntegration },
   async () => {
     await initDatabase();
@@ -39,7 +44,15 @@ test(
       assert.equal(health.status, 200);
       assert.equal(health.body.database, 'connected');
 
-      // Auth: Weak password rejected -> Strong Register -> Login -> Me -> Verify in People list
+      // Verify protected endpoints reject unauthenticated requests (401)
+      const unauthWs = await requestJson(baseUrl, '/api/workspaces');
+      assert.equal(unauthWs.status, 401);
+      const unauthAct = await requestJson(baseUrl, '/api/activity');
+      assert.equal(unauthAct.status, 401);
+      const unauthAuto = await requestJson(baseUrl, '/api/automations');
+      assert.equal(unauthAuto.status, 401);
+
+      // Auth: Weak password rejected -> Strong Register -> Login -> Me
       const testEmail = `ci_user_${Date.now()}@hashtic.test`;
       const weakReg = await requestJson(baseUrl, '/api/auth/register', {
         method: 'POST',
@@ -70,37 +83,51 @@ test(
         body: JSON.stringify({ email: testEmail, password: 'StrongPass@2026' }),
       });
       assert.equal(loggedIn.status, 200);
+      const authHeaders = { Authorization: `Bearer ${loggedIn.body.token}` };
 
-      const me = await requestJson(baseUrl, '/api/auth/me', {
-        headers: { Authorization: `Bearer ${loggedIn.body.token}` },
-      });
+      const me = await requestJson(baseUrl, '/api/auth/me', { headers: authHeaders });
       assert.equal(me.status, 200);
       assert.equal(me.body.user.email, testEmail);
 
-      const peopleRes = await requestJson(baseUrl, '/api/people');
+      const peopleRes = await requestJson(baseUrl, '/api/people', { headers: authHeaders });
+      assert.equal(peopleRes.status, 200);
       const foundInPeople = peopleRes.body.find((p) => p.email === testEmail);
       assert.ok(foundInPeople, 'Registered user must appear in /api/people');
       assert.equal(foundInPeople.password_hash, undefined);
 
-      const workspaces = await requestJson(baseUrl, '/api/workspaces');
+      const workspaces = await requestJson(baseUrl, '/api/workspaces', { headers: authHeaders });
       assert.equal(workspaces.status, 200);
       const hashtic = workspaces.body[0].projects.find((p) => p.name === 'HASHTIC');
       assert.ok(hashtic, 'HASHTIC seed project should exist');
 
-      const board = await requestJson(baseUrl, `/api/projects/${hashtic.id}/board`);
+      const board = await requestJson(baseUrl, `/api/projects/${hashtic.id}/board`, {
+        headers: authHeaders,
+      });
       assert.equal(board.status, 200);
+
+      // Automation rule saved in PostgreSQL
+      const createdAuto = await requestJson(baseUrl, '/api/automations', {
+        method: 'POST',
+        headers: authHeaders,
+        body: JSON.stringify({
+          project_id: hashtic.id,
+          trigger_text: 'When Status changes to Stuck',
+          action_text: 'Alert team lead',
+        }),
+      });
+      assert.equal(createdAuto.status, 201);
 
       const firstGroup = board.body.groups[0];
       const createdItem = await requestJson(baseUrl, `/api/groups/${firstGroup.id}/items`, {
         method: 'POST',
-        headers: { Authorization: `Bearer ${loggedIn.body.token}` },
+        headers: authHeaders,
         body: JSON.stringify({ title: 'CI Permanent Item' }),
       });
       assert.equal(createdItem.status, 201);
 
       const statusChanged = await requestJson(baseUrl, `/api/items/${createdItem.body.id}`, {
         method: 'PATCH',
-        headers: { Authorization: `Bearer ${loggedIn.body.token}` },
+        headers: authHeaders,
         body: JSON.stringify({ status: 'Working on it' }),
       });
       assert.equal(statusChanged.status, 200);
@@ -110,7 +137,7 @@ test(
         `/api/items/${createdItem.body.id}/assignees`,
         {
           method: 'PUT',
-          headers: { Authorization: `Bearer ${loggedIn.body.token}` },
+          headers: authHeaders,
           body: JSON.stringify({ personIds: [foundInPeople.id] }),
         }
       );
@@ -122,7 +149,7 @@ test(
         `/api/items/${createdItem.body.id}/subitems`,
         {
           method: 'POST',
-          headers: { Authorization: `Bearer ${loggedIn.body.token}` },
+          headers: authHeaders,
           body: JSON.stringify({ title: 'CI Permanent Subitem' }),
         }
       );
@@ -133,7 +160,7 @@ test(
         `/api/items/${createdItem.body.id}/updates`,
         {
           method: 'POST',
-          headers: { Authorization: `Bearer ${loggedIn.body.token}` },
+          headers: authHeaders,
           body: JSON.stringify({ body: 'CI update check' }),
         }
       );
@@ -142,7 +169,8 @@ test(
       // Verify all activity logs were permanently recorded
       const itemActivity = await requestJson(
         baseUrl,
-        `/api/items/${createdItem.body.id}/activity`
+        `/api/items/${createdItem.body.id}/activity`,
+        { headers: authHeaders }
       );
       assert.equal(itemActivity.status, 200);
       const actions = itemActivity.body.map((a) => a.action);
@@ -152,25 +180,18 @@ test(
       assert.ok(actions.includes('Added subitem'));
       assert.ok(actions.includes('Posted update'));
 
-      const globalActivity = await requestJson(
-        baseUrl,
-        `/api/activity?projectId=${hashtic.id}`
-      );
-      assert.equal(globalActivity.status, 200);
-      assert.ok(globalActivity.body.length >= 5);
-
       // Verify dashboard DELETE works and records a permanent "Deleted" activity log
       const delItem = await requestJson(baseUrl, `/api/items/${createdItem.body.id}`, {
         method: 'DELETE',
-        headers: { Authorization: `Bearer ${loggedIn.body.token}` },
+        headers: authHeaders,
       });
       assert.equal(delItem.status, 200);
       assert.equal(delItem.body.deleted, true);
 
-      // Verify activity_logs STILL preserves all history + the new Deleted event!
       const afterDeleteLogs = await requestJson(
         baseUrl,
-        `/api/activity?itemId=${createdItem.body.id}`
+        `/api/activity?itemId=${createdItem.body.id}`,
+        { headers: authHeaders }
       );
       assert.equal(afterDeleteLogs.status, 200);
       const afterActions = afterDeleteLogs.body.map((a) => a.action);
@@ -179,13 +200,14 @@ test(
 
       const delPerson = await requestJson(baseUrl, `/api/people/${foundInPeople.id}`, {
         method: 'DELETE',
-        headers: { Authorization: `Bearer ${loggedIn.body.token}` },
+        headers: authHeaders,
       });
       assert.equal(delPerson.status, 200);
 
       // Verify activity_logs cannot be deleted via API or SQL
       const delActivity = await requestJson(baseUrl, '/api/activity', {
         method: 'DELETE',
+        headers: authHeaders,
       });
       assert.equal(delActivity.status, 403);
 

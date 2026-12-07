@@ -20,6 +20,7 @@ import AddColumnPopover from './components/popovers/AddColumnPopover';
 import ItemUpdatesDrawer from './components/popovers/ItemUpdatesDrawer';
 import NewProjectModal from './components/popovers/NewProjectModal';
 import InvitePersonModal from './components/popovers/InvitePersonModal';
+import ChangePasswordModal from './components/popovers/ChangePasswordModal';
 
 export default function App() {
   const [authUser, setAuthUser] = useState(null);
@@ -57,6 +58,7 @@ export default function App() {
   const [updatesDrawerItem, setUpdatesDrawerItem] = useState(null);
   const [newProjectModalOpen, setNewProjectModalOpen] = useState(false);
   const [inviteModalOpen, setInviteModalOpen] = useState(false);
+  const [changePasswordOpen, setChangePasswordOpen] = useState(false);
 
   const loadBoard = useCallback(async (projectId) => {
     if (!projectId) return;
@@ -95,6 +97,16 @@ export default function App() {
       setLoading(false);
     }
   }, [loadBoard]);
+
+  useEffect(() => {
+    const onAuthExpired = () => {
+      setAuthToken(null);
+      setAuthUser(null);
+      setBoardData(null);
+    };
+    window.addEventListener('auth:expired', onAuthExpired);
+    return () => window.removeEventListener('auth:expired', onAuthExpired);
+  }, []);
 
   useEffect(() => {
     async function restoreSession() {
@@ -561,6 +573,7 @@ export default function App() {
           setActiveRailSection('activity');
           setActiveView('activity');
         }}
+        onOpenChangePassword={() => setChangePasswordOpen(true)}
         onLogout={handleLogout}
       />
 
@@ -684,7 +697,7 @@ export default function App() {
                     people={people}
                   />
                 ) : activeView === 'automate' ? (
-                  <AutomateView />
+                  <AutomateView project={boardData.project} />
                 ) : activeView === 'activity' ? (
                   <ActivityLogView
                     project={boardData.project}
@@ -902,6 +915,10 @@ export default function App() {
           onDeletePerson={handleDeletePerson}
           onClose={() => setInviteModalOpen(false)}
         />
+      )}
+
+      {changePasswordOpen && (
+        <ChangePasswordModal onClose={() => setChangePasswordOpen(false)} />
       )}
     </div>
   );
