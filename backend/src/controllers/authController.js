@@ -1,0 +1,182 @@
+const db = require('../config/db');
+const { hashPassword, verifyPassword, signToken } = require('../utils/auth');
+const { recordActivity } = require('../utils/activityLogger');
+
+const AVATAR_COLORS = ['#40389c', '#2563eb', '#059669', '#d97706', '#e11d48', '#7c3aed', '#0284c7'];
+
+function computeInitials(name) {
+  const parts = name.trim().split(/\s+/);
+  if (parts.length >= 2) {
+    return (parts[0][0] + parts[1][0]).toUpperCase();
+  }
+  return name.trim().slice(0, 1).toUpperCase();
+}
+
+function sanitizeUser(row) {
+  if (!row) return null;
+  return {
+    id: row.id,
+    name: row.name,
+    email: row.email,
+    role: row.role,
+    avatar_color: row.avatar_color,
+    initials: row.initials,
+    is_registered: row.is_registered,
+    last_login_at: row.last_login_at,
+    created_at: row.created_at,
+  };
+}
+
+function validateStrongPassword(password) {
+  if (!password || password.length < 8) {
+    return 'Password must be at least 8 characters long';
+  }
+  if (!/[A-Z]/.test(password)) {
+    return 'Password must include at least one uppercase letter (A-Z)';
+  }
+  if (!/[a-z]/.test(password)) {
+    return 'Password must include at least one lowercase letter (a-z)';
+  }
+  if (!/[0-9]/.test(password)) {
+    return 'Password must include at least one number (0-9)';
+  }
+  if (!/[^A-Za-z0-9]/.test(password)) {
+    return 'Password must include at least one special character (e.g. !@#$%)';
+  }
+  return null;
+}
+
+async function register(req, res, next) {
+  try {
+    const { name, email, password, role = 'Member' } = req.body;
+
+    if (!name || !name.trim()) {
+      return res.status(400).json({ error: 'Full name is required' });
+    }
+    if (!email || !email.trim() || !email.includes('@')) {
+      return res.status(400).json({ error: 'Valid email address is required' });
+    }
+    const passwordError = validateStrongPassword(password);
+    if (passwordError) {
+      return res.status(400).json({ error: passwordError });
+    }
+
+    const normalizedEmail = email.trim().toLowerCase();
+    const displayName = name.trim();
+    const initials = computeInitials(displayName);
+    const passwordHash = hashPassword(password);
+
+    const existing = await db.query('SELECT * FROM people WHERE email = $1', [normalizedEmail]);
+
+    let userRow;
+    if (existing.rows.length > 0) {
+      const found = existing.rows[0];
+      if (found.password_hash) {
+        return res.status(409).json({
+          error: 'An account with this email already exists. Please sign in.',
+        });
+      }
+      // Invited-only member completing registration
+      const updated = await db.query(
+        `UPDATE people
+         SET name = $1, role = $2, initials = $3, password_hash = $4,
+             is_registered = TRUE, last_login_at = NOW()
+         WHERE id = $5
+         RETURNING *`,
+        [displayName, role.trim() || found.role || 'Member', initials, passwordHash, found.id]
+      );
+      userRow = updated.rows[0];
+    } else {
+      const countRes = await db.query('SELECT COUNT(*)::int AS cnt FROM people');
+      const avatarColor = AVATAR_COLORS[countRes.rows[0].cnt % AVATAR_COLORS.length];
+
+      const inserted = await db.query(
+        `INSERT INTO people (name, email, role, avatar_color, initials, password_hash, is_registered, last_login_at)
+         VALUES ($1, $2, $3, $4, $5, $6, TRUE, NOW())
+         RETURNING *`,
+        [displayName, normalizedEmail, role.trim() || 'Member', avatarColor, initials, passwordHash]
+      );
+      userRow = inserted.rows[0];
+    }
+
+    const user = sanitizeUser(userRow);
+    const token = signToken({ id: user.id, email: user.email, name: user.name });
+
+    await recordActivity(db, {
+      actor_id: user.id,
+      entity_type: 'auth',
+      action: 'Registered',
+      field_name: 'Member',
+      new_value: `${user.name} (${user.email})`,
+      details: `Registered account as ${user.role}`,
+    });
+
+    res.status(201).json({ token, user });
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function login(req, res, next) {
+  try {
+    const { email, password } = req.body;
+    if (!email || !email.trim() || !password) {
+      return res.status(400).json({ error: 'Email and password are required' });
+    }
+
+    const normalizedEmail = email.trim().toLowerCase();
+    const { rows } = await db.query('SELECT * FROM people WHERE email = $1', [normalizedEmail]);
+
+    if (!rows.length) {
+      return res.status(401).json({ error: 'Invalid email or password' });
+    }
+
+    const found = rows[0];
+    if (!found.password_hash) {
+      return res.status(401).json({
+        error: 'This email was invited but has not registered yet. Please register first.',
+      });
+    }
+
+    const valid = verifyPassword(password, found.password_hash);
+    if (!valid) {
+      return res.status(401).json({ error: 'Invalid email or password' });
+    }
+
+    const updated = await db.query(
+      'UPDATE people SET last_login_at = NOW() WHERE id = $1 RETURNING *',
+      [found.id]
+    );
+
+    const user = sanitizeUser(updated.rows[0]);
+    const token = signToken({ id: user.id, email: user.email, name: user.name });
+
+    await recordActivity(db, {
+      actor_id: user.id,
+      entity_type: 'auth',
+      action: 'Signed in',
+      details: `${user.name} signed in to workspace`,
+    });
+
+    res.json({ token, user });
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function getCurrentUser(req, res, next) {
+  try {
+    if (!req.user?.id) {
+      return res.status(401).json({ error: 'Authentication required' });
+    }
+    const { rows } = await db.query('SELECT * FROM people WHERE id = $1', [req.user.id]);
+    if (!rows.length) {
+      return res.status(401).json({ error: 'User account not found' });
+    }
+    res.json({ user: sanitizeUser(rows[0]) });
+  } catch (err) {
+    next(err);
+  }
+}
+
+module.exports = { register, login, getCurrentUser };

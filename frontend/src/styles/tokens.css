@@ -1,0 +1,38 @@
+:root {
+  --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --font-display: 'Plus Jakarta Sans', 'Inter', sans-serif;
+
+  /* Shell & Surfaces - Distinct Professional Brand */
+  --bg-shell: #f1f5f9;
+  --bg-rail: #0f172a;
+  --bg-sidebar: #f8fafc;
+  --bg-surface: #ffffff;
+  --bg-surface-hover: #f1f5f9;
+  --bg-active-pill: #e0e7ff;
+  --bg-row-selected: #dbeafe;
+
+  /* Brand & Accents */
+  --brand-primary: #2563eb;
+  --brand-primary-hover: #1d4ed8;
+  --brand-indigo: #4f46e5;
+  --brand-light: #eff6ff;
+
+  /* Text */
+  --text-primary: #0f172a;
+  --text-secondary: #475569;
+  --text-muted: #94a3b8;
+
+  /* Borders */
+  --border-color: #cbd5e1;
+  --border-light: #e2e8f0;
+
+  /* Status Colors */
+  --status-default: #cbd5e1;
+  --status-working: #f59e0b;
+  --status-done: #10b981;
+  --status-stuck: #ef4444;
+
+  /* Shadows */
+  --shadow-popover: 0 12px 32px rgba(15, 23, 42, 0.14), 0 0 1px rgba(15, 23, 42, 0.12);
+  --shadow-card: 0 1px 3px rgba(15, 23, 42, 0.06), 0 1px 2px rgba(15, 23, 42, 0.04);
+}

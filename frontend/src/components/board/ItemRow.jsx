@@ -1,0 +1,353 @@
+import React, { useState } from 'react';
+import {
+  ChevronDown,
+  ChevronRight,
+  MessageCirclePlus,
+  MessageCircle,
+  User,
+  Trash2,
+} from 'lucide-react';
+import {
+  formatBoardDate,
+  getStatusColor,
+  getPriorityColor,
+} from '../../utils/constants';
+import SubitemsTable from './SubitemsTable';
+
+export default function ItemRow({
+  item,
+  groupColor,
+  visibleColumns,
+  isSelected,
+  onToggleSelect,
+  activePopover,
+  onUpdateItem,
+  onDeleteItem,
+  onCreateSubitem,
+  onUpdateSubitem,
+  onDeleteSubitem,
+  onOpenPopover,
+  onOpenUpdates,
+  onOpenAddColumn,
+}) {
+  const [editingTitle, setEditingTitle] = useState(false);
+  const [titleValue, setTitleValue] = useState(item.title);
+  const [editingCustomColId, setEditingCustomColId] = useState(null);
+  const [customInputValue, setCustomInputValue] = useState('');
+
+  const isRowHighlighted =
+    activePopover?.type === 'item-person' && activePopover?.targetId === item.id;
+
+  const commitTitle = () => {
+    setEditingTitle(false);
+    if (titleValue.trim() && titleValue.trim() !== item.title) {
+      onUpdateItem(item.id, { title: titleValue.trim() });
+    }
+  };
+
+  const commitCustomValue = (colId) => {
+    setEditingCustomColId(null);
+    const nextCustom = {
+      ...(item.custom_values || {}),
+      [colId]: customInputValue,
+    };
+    onUpdateItem(item.id, { custom_values: nextCustom });
+  };
+
+  const renderColumnCell = (col) => {
+    if (col.type === 'person' && col.title === 'Person') {
+      const isCellActive =
+        activePopover?.type === 'item-person' && activePopover?.targetId === item.id;
+
+      return (
+        <td key={col.id}>
+          <div
+            className={`cell-clickable ${isCellActive ? 'active-cell' : ''}`}
+            onClick={(e) =>
+              onOpenPopover({
+                type: 'item-person',
+                targetId: item.id,
+                selectedIds: (item.assignees || []).map((a) => a.id),
+                anchorRect: e.currentTarget.getBoundingClientRect(),
+              })
+            }
+          >
+            {item.assignees && item.assignees.length > 0 ? (
+              <div className="person-avatars-stack">
+                {item.assignees.slice(0, 3).map((person) => (
+                  <span
+                    key={person.id}
+                    className="avatar-circle"
+                    title={person.name}
+                    style={{
+                      width: 26,
+                      height: 26,
+                      fontSize: 11,
+                      backgroundColor: person.avatar_color,
+                    }}
+                  >
+                    {person.initials}
+                  </span>
+                ))}
+                {item.assignees.length > 3 && (
+                  <span
+                    className="avatar-circle"
+                    style={{
+                      width: 26,
+                      height: 26,
+                      fontSize: 10.5,
+                      backgroundColor: '#676879',
+                    }}
+                  >
+                    +{item.assignees.length - 3}
+                  </span>
+                )}
+              </div>
+            ) : (
+              <span className="person-empty-circle">
+                <User size={14} />
+              </span>
+            )}
+          </div>
+        </td>
+      );
+    }
+
+    if (col.type === 'status' && col.title === 'Status') {
+      return (
+        <td key={col.id}>
+          <div
+            className="status-cell-fill"
+            style={{ backgroundColor: getStatusColor(item.status) }}
+            onClick={(e) =>
+              onOpenPopover({
+                type: 'item-status',
+                targetId: item.id,
+                currentValue: item.status || '',
+                anchorRect: e.currentTarget.getBoundingClientRect(),
+              })
+            }
+          >
+            {item.status || ''}
+          </div>
+        </td>
+      );
+    }
+
+    if (col.type === 'date' && col.title === 'Date') {
+      return (
+        <td key={col.id}>
+          <div
+            className="cell-clickable"
+            onClick={(e) =>
+              onOpenPopover({
+                type: 'item-date',
+                targetId: item.id,
+                currentValue: item.due_date || '',
+                anchorRect: e.currentTarget.getBoundingClientRect(),
+              })
+            }
+          >
+            <span className="date-cell-text">{formatBoardDate(item.due_date)}</span>
+          </div>
+        </td>
+      );
+    }
+
+    // Custom added columns
+    const val = item.custom_values?.[col.id] || '';
+    if (col.type === 'status' || col.type === 'priority') {
+      const bgColor =
+        col.type === 'priority' ? getPriorityColor(val) : getStatusColor(val);
+      return (
+        <td key={col.id}>
+          <div
+            className="status-cell-fill"
+            style={{ backgroundColor: bgColor }}
+            onClick={(e) =>
+              onOpenPopover({
+                type: 'item-custom-status',
+                targetId: item.id,
+                columnId: col.id,
+                variant: col.type,
+                currentValue: val,
+                currentCustomValues: item.custom_values || {},
+                anchorRect: e.currentTarget.getBoundingClientRect(),
+              })
+            }
+          >
+            {val}
+          </div>
+        </td>
+      );
+    }
+
+    if (col.type === 'date') {
+      return (
+        <td key={col.id}>
+          <div
+            className="cell-clickable"
+            onClick={(e) =>
+              onOpenPopover({
+                type: 'item-custom-date',
+                targetId: item.id,
+                columnId: col.id,
+                currentValue: val,
+                currentCustomValues: item.custom_values || {},
+                anchorRect: e.currentTarget.getBoundingClientRect(),
+              })
+            }
+          >
+            <span className="date-cell-text">{formatBoardDate(val)}</span>
+          </div>
+        </td>
+      );
+    }
+
+    return (
+      <td key={col.id}>
+        <div
+          className="cell-clickable"
+          style={{ padding: '0 8px' }}
+          onClick={() => {
+            setEditingCustomColId(col.id);
+            setCustomInputValue(val);
+          }}
+        >
+          {editingCustomColId === col.id ? (
+            <input
+              type={col.type === 'numbers' ? 'number' : 'text'}
+              className="inline-title-input"
+              value={customInputValue}
+              autoFocus
+              onChange={(e) => setCustomInputValue(e.target.value)}
+              onBlur={() => commitCustomValue(col.id)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') commitCustomValue(col.id);
+                if (e.key === 'Escape') setEditingCustomColId(null);
+              }}
+            />
+          ) : (
+            <span style={{ fontSize: 13, color: val ? '#323338' : '#c3c6d4' }}>
+              {val || '-'}
+            </span>
+          )}
+        </div>
+      </td>
+    );
+  };
+
+  return (
+    <>
+      <tr
+        className={`item-row ${isRowHighlighted ? 'row-active-highlight' : ''}`}
+        style={{ '--group-color': groupColor }}
+      >
+        <td>
+          <input
+            type="checkbox"
+            className="monday-checkbox"
+            checked={isSelected}
+            onChange={() => onToggleSelect(item.id)}
+          />
+        </td>
+
+        {/* Item Title + Expand + Updates Bubble */}
+        <td>
+          <div className="item-name-cell">
+            <div className="item-name-left">
+              <button
+                type="button"
+                className="expand-subitems-btn"
+                title={item.is_expanded ? 'Collapse subitems' : 'Expand subitems'}
+                onClick={() =>
+                  onUpdateItem(item.id, { is_expanded: !item.is_expanded })
+                }
+              >
+                {item.is_expanded ? (
+                  <ChevronDown size={14} />
+                ) : (
+                  <ChevronRight size={14} />
+                )}
+              </button>
+
+              {editingTitle ? (
+                <input
+                  className="inline-title-input"
+                  value={titleValue}
+                  autoFocus
+                  onChange={(e) => setTitleValue(e.target.value)}
+                  onBlur={commitTitle}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') commitTitle();
+                    if (e.key === 'Escape') setEditingTitle(false);
+                  }}
+                />
+              ) : (
+                <span
+                  className="inline-title-text"
+                  onClick={() => {
+                    setTitleValue(item.title);
+                    setEditingTitle(true);
+                  }}
+                >
+                  {item.title}
+                </span>
+              )}
+
+              {item.subitems && item.subitems.length > 0 && (
+                <span className="subitem-count-pill" title="Subitems count">
+                  {item.subitems.length}
+                </span>
+              )}
+            </div>
+
+            <div className="item-row-actions">
+              <button
+                type="button"
+                className="row-delete-btn"
+                title="Delete item"
+                onClick={() => onDeleteItem(item.id)}
+              >
+                <Trash2 size={14} />
+              </button>
+
+              <button
+                type="button"
+                className="updates-bubble-btn"
+                title="Start conversation / Updates & Activity Log"
+                onClick={() => onOpenUpdates(item)}
+              >
+                {item.updates_count > 0 ? (
+                  <>
+                    <MessageCircle size={17} color="#0073ea" />
+                    <span className="updates-count-badge">{item.updates_count}</span>
+                  </>
+                ) : (
+                  <MessageCirclePlus size={17} strokeWidth={1.6} />
+                )}
+              </button>
+            </div>
+          </div>
+        </td>
+
+        {visibleColumns.map(renderColumnCell)}
+
+        <td className="add-col-spacer" />
+      </tr>
+
+      {item.is_expanded && (
+        <SubitemsTable
+          item={item}
+          groupColor={groupColor}
+          activePopover={activePopover}
+          onCreateSubitem={onCreateSubitem}
+          onUpdateSubitem={onUpdateSubitem}
+          onDeleteSubitem={onDeleteSubitem}
+          onOpenPopover={onOpenPopover}
+          onOpenAddColumn={onOpenAddColumn}
+        />
+      )}
+    </>
+  );
+}
