@@ -40,11 +40,12 @@ export default function BoardToolbar({
   const [searchOpen, setSearchOpen] = useState(false);
   const [openMenu, setOpenMenu] = useState(null); // 'new' | 'person' | 'filter' | 'sort' | 'hide' | 'groupby' | 'more'
   const [groupSubMenu, setGroupSubMenu] = useState(null); // 'groupby' | 'sortby'
-  const toolbarRef = useRef(null);
+  const activeMenuWrapRef = useRef(null);
 
   useEffect(() => {
-    const onMouseDown = (e) => {
-      if (toolbarRef.current && !toolbarRef.current.contains(e.target)) {
+    if (!openMenu) return;
+    const onPointerDown = (e) => {
+      if (activeMenuWrapRef.current && !activeMenuWrapRef.current.contains(e.target)) {
         setOpenMenu(null);
         setGroupSubMenu(null);
       }
@@ -55,13 +56,13 @@ export default function BoardToolbar({
         setGroupSubMenu(null);
       }
     };
-    document.addEventListener('mousedown', onMouseDown);
-    document.addEventListener('keydown', onKeyDown);
+    document.addEventListener('pointerdown', onPointerDown, true);
+    document.addEventListener('keydown', onKeyDown, true);
     return () => {
-      document.removeEventListener('mousedown', onMouseDown);
-      document.removeEventListener('keydown', onKeyDown);
+      document.removeEventListener('pointerdown', onPointerDown, true);
+      document.removeEventListener('keydown', onKeyDown, true);
     };
-  }, []);
+  }, [openMenu]);
 
   const toggleMenu = (name) => {
     setGroupSubMenu(null);
@@ -69,10 +70,13 @@ export default function BoardToolbar({
   };
 
   return (
-    <div className="board-toolbar" ref={toolbarRef}>
+    <div className="board-toolbar">
       <div className="board-toolbar-left">
         {/* New item split button */}
-        <div style={{ position: 'relative' }}>
+        <div
+          style={{ position: 'relative' }}
+          ref={openMenu === 'new' ? activeMenuWrapRef : null}
+        >
           <div className="new-item-split">
             <button
               type="button"
@@ -169,7 +173,10 @@ export default function BoardToolbar({
         )}
 
         {/* Person filter */}
-        <div style={{ position: 'relative' }}>
+        <div
+          style={{ position: 'relative' }}
+          ref={openMenu === 'person' ? activeMenuWrapRef : null}
+        >
           <button
             type="button"
             className={`toolbar-btn ${personFilterId ? 'filtered' : ''}`}
@@ -221,7 +228,10 @@ export default function BoardToolbar({
         </div>
 
         {/* Status Filter */}
-        <div style={{ position: 'relative' }}>
+        <div
+          style={{ position: 'relative' }}
+          ref={openMenu === 'filter' ? activeMenuWrapRef : null}
+        >
           <button
             type="button"
             className={`toolbar-btn ${statusFilter !== null ? 'filtered' : ''}`}
@@ -268,7 +278,10 @@ export default function BoardToolbar({
         </div>
 
         {/* Sort */}
-        <div style={{ position: 'relative' }}>
+        <div
+          style={{ position: 'relative' }}
+          ref={openMenu === 'sort' ? activeMenuWrapRef : null}
+        >
           <button
             type="button"
             className={`toolbar-btn ${sortBy !== 'default' ? 'filtered' : ''}`}
@@ -303,7 +316,10 @@ export default function BoardToolbar({
         </div>
 
         {/* Hide columns */}
-        <div style={{ position: 'relative' }}>
+        <div
+          style={{ position: 'relative' }}
+          ref={openMenu === 'hide' ? activeMenuWrapRef : null}
+        >
           <button
             type="button"
             className={`toolbar-btn ${columns.some((c) => c.is_hidden) ? 'filtered' : ''}`}
@@ -336,7 +352,10 @@ export default function BoardToolbar({
         </div>
 
         {/* Group by popover matching Monday's "Group items by" */}
-        <div style={{ position: 'relative' }}>
+        <div
+          style={{ position: 'relative' }}
+          ref={openMenu === 'groupby' ? activeMenuWrapRef : null}
+        >
           <button
             type="button"
             className={`toolbar-btn ${groupBy !== 'group' ? 'filtered' : ''}`}
@@ -557,7 +576,10 @@ export default function BoardToolbar({
           )}
         </div>
 
-        <div style={{ position: 'relative' }}>
+        <div
+          style={{ position: 'relative' }}
+          ref={openMenu === 'more' ? activeMenuWrapRef : null}
+        >
           <button
             type="button"
             className="icon-btn"

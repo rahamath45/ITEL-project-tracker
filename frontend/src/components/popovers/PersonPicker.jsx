@@ -12,6 +12,7 @@ export default function PersonPicker({
   anchorRect,
   people,
   selectedIds = [],
+  isAdmin = false,
   onChangeAssignees,
   onInvitePerson,
   onClose,
@@ -36,11 +37,11 @@ export default function PersonPicker({
     const onKeyDown = (e) => {
       if (e.key === 'Escape') onClose();
     };
-    document.addEventListener('mousedown', onMouseDown);
-    document.addEventListener('keydown', onKeyDown);
+    document.addEventListener('pointerdown', onMouseDown, true);
+    document.addEventListener('keydown', onKeyDown, true);
     return () => {
-      document.removeEventListener('mousedown', onMouseDown);
-      document.removeEventListener('keydown', onKeyDown);
+      document.removeEventListener('pointerdown', onMouseDown, true);
+      document.removeEventListener('keydown', onKeyDown, true);
     };
   }, [onClose]);
 
@@ -219,79 +220,80 @@ export default function PersonPicker({
         )}
       </div>
 
-      {!inviteMode ? (
-        <button
-          type="button"
-          className="person-option-row"
-          onClick={() => setInviteMode(true)}
-          style={{ marginTop: 2 }}
-        >
-          <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <UserPlus size={15} color="#323338" />
-            <span>Invite a new member by email</span>
-          </span>
-        </button>
-      ) : (
-        <form
-          onSubmit={handleInviteSubmit}
-          style={{
-            background: '#f5f6f8',
-            padding: 10,
-            borderRadius: 6,
-            marginTop: 6,
-          }}
-        >
-          <input
-            type="text"
-            className="form-input"
-            style={{ height: 30, marginBottom: 6, fontSize: 12.5 }}
-            placeholder="Full name (e.g. Karthik)"
-            value={inviteName}
-            onChange={(e) => setInviteName(e.target.value)}
-            autoFocus
-          />
-          <input
-            type="email"
-            className="form-input"
-            style={{ height: 30, marginBottom: 6, fontSize: 12.5 }}
-            placeholder="Email address"
-            value={inviteEmail}
-            onChange={(e) => setInviteEmail(e.target.value)}
-            required
-          />
-          <input
-            type="text"
-            className="form-input"
-            style={{ height: 30, marginBottom: 8, fontSize: 12.5 }}
-            placeholder="Role (e.g. Hardware Engineer)"
-            value={inviteRole}
-            onChange={(e) => setInviteRole(e.target.value)}
-          />
-          {inviteError && (
-            <div style={{ color: '#df2f4a', fontSize: 11.5, marginBottom: 6 }}>
-              {inviteError}
+      {isAdmin &&
+        (!inviteMode ? (
+          <button
+            type="button"
+            className="person-option-row"
+            onClick={() => setInviteMode(true)}
+            style={{ marginTop: 2 }}
+          >
+            <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              <UserPlus size={15} color="#323338" />
+              <span>Invite a new member by email</span>
+            </span>
+          </button>
+        ) : (
+          <form
+            onSubmit={handleInviteSubmit}
+            style={{
+              background: '#f5f6f8',
+              padding: 10,
+              borderRadius: 6,
+              marginTop: 6,
+            }}
+          >
+            <input
+              type="text"
+              className="form-input"
+              style={{ height: 30, marginBottom: 6, fontSize: 12.5 }}
+              placeholder="Full name (e.g. Karthik)"
+              value={inviteName}
+              onChange={(e) => setInviteName(e.target.value)}
+              autoFocus
+            />
+            <input
+              type="email"
+              className="form-input"
+              style={{ height: 30, marginBottom: 6, fontSize: 12.5 }}
+              placeholder="Email address"
+              value={inviteEmail}
+              onChange={(e) => setInviteEmail(e.target.value)}
+              required
+            />
+            <input
+              type="text"
+              className="form-input"
+              style={{ height: 30, marginBottom: 8, fontSize: 12.5 }}
+              placeholder="Role (e.g. Hardware Engineer)"
+              value={inviteRole}
+              onChange={(e) => setInviteRole(e.target.value)}
+            />
+            {inviteError && (
+              <div style={{ color: '#df2f4a', fontSize: 11.5, marginBottom: 6 }}>
+                {inviteError}
+              </div>
+            )}
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 6 }}>
+              <button
+                type="button"
+                className="secondary-btn"
+                style={{ padding: '4px 10px', fontSize: 12 }}
+                onClick={() => setInviteMode(false)}
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                className="primary-btn"
+                style={{ padding: '4px 10px', fontSize: 12 }}
+                disabled={submitting}
+              >
+                {submitting ? 'Adding...' : 'Add & Assign'}
+              </button>
             </div>
-          )}
-          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 6 }}>
-            <button
-              type="button"
-              className="secondary-btn"
-              style={{ padding: '4px 10px', fontSize: 12 }}
-              onClick={() => setInviteMode(false)}
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              className="primary-btn"
-              style={{ padding: '4px 10px', fontSize: 12 }}
-              disabled={submitting}
-            >
-              {submitting ? 'Adding...' : 'Add & Assign'}
-            </button>
-          </div>
-        </form>
-      )}
+          </form>
+        ))}
 
       <div className="person-notify-banner">
         <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>

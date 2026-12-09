@@ -18,11 +18,11 @@ export default function StatusPicker({
     const onKeyDown = (e) => {
       if (e.key === 'Escape') onClose();
     };
-    document.addEventListener('mousedown', onMouseDown);
-    document.addEventListener('keydown', onKeyDown);
+    document.addEventListener('pointerdown', onMouseDown, true);
+    document.addEventListener('keydown', onKeyDown, true);
     return () => {
-      document.removeEventListener('mousedown', onMouseDown);
-      document.removeEventListener('keydown', onKeyDown);
+      document.removeEventListener('pointerdown', onMouseDown, true);
+      document.removeEventListener('keydown', onKeyDown, true);
     };
   }, [onClose]);
 

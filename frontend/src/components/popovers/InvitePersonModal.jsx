@@ -1,10 +1,10 @@
 import React, { useState } from 'react';
-import { X, Trash2 } from 'lucide-react';
+import { X } from 'lucide-react';
 
 export default function InvitePersonModal({
   people,
+  isAdmin = false,
   onInvite,
-  onDeletePerson,
   onClose,
 }) {
   const [name, setName] = useState('');
@@ -53,54 +53,56 @@ export default function InvitePersonModal({
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} style={{ marginBottom: 18 }}>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
-            <div className="form-field">
-              <label className="form-label">Name</label>
-              <input
-                type="text"
-                className="form-input"
-                placeholder="e.g. Karthik"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                autoFocus
-              />
+        {isAdmin && (
+          <form onSubmit={handleSubmit} style={{ marginBottom: 18 }}>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+              <div className="form-field">
+                <label className="form-label">Name</label>
+                <input
+                  type="text"
+                  className="form-input"
+                  placeholder="e.g. Karthik"
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  autoFocus
+                />
+              </div>
+              <div className="form-field">
+                <label className="form-label">Role</label>
+                <input
+                  type="text"
+                  className="form-input"
+                  placeholder="e.g. Developer"
+                  value={role}
+                  onChange={(e) => setRole(e.target.value)}
+                />
+              </div>
             </div>
-            <div className="form-field">
-              <label className="form-label">Role</label>
-              <input
-                type="text"
-                className="form-input"
-                placeholder="e.g. Developer"
-                value={role}
-                onChange={(e) => setRole(e.target.value)}
-              />
-            </div>
-          </div>
 
-          <div className="form-field">
-            <label className="form-label">Email address</label>
-            <div style={{ display: 'flex', gap: 8 }}>
-              <input
-                type="email"
-                className="form-input"
-                placeholder="member@company.com"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                required
-              />
-              <button
-                type="submit"
-                className="primary-btn"
-                disabled={submitting}
-                style={{ whiteSpace: 'nowrap' }}
-              >
-                {submitting ? 'Inviting...' : 'Invite'}
-              </button>
+            <div className="form-field">
+              <label className="form-label">Email address</label>
+              <div style={{ display: 'flex', gap: 8 }}>
+                <input
+                  type="email"
+                  className="form-input"
+                  placeholder="member@company.com"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  required
+                />
+                <button
+                  type="submit"
+                  className="primary-btn"
+                  disabled={submitting}
+                  style={{ whiteSpace: 'nowrap' }}
+                >
+                  {submitting ? 'Inviting...' : 'Invite'}
+                </button>
+              </div>
             </div>
-          </div>
-          {error && <div style={{ color: '#df2f4a', fontSize: 12.5 }}>{error}</div>}
-        </form>
+            {error && <div style={{ color: '#df2f4a', fontSize: 12.5 }}>{error}</div>}
+          </form>
+        )}
 
         <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 8 }}>
           Current Members
@@ -153,15 +155,6 @@ export default function InvitePersonModal({
                   </div>
                 </div>
               </div>
-              {people.length > 1 && (
-                <button
-                  className="icon-btn"
-                  onClick={() => onDeletePerson(p.id)}
-                  title="Remove member"
-                >
-                  <Trash2 size={14} />
-                </button>
-              )}
             </div>
           ))}
         </div>

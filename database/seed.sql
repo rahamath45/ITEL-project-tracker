@@ -4,9 +4,20 @@ INSERT INTO workspaces (name, icon_letter)
 SELECT 'Main workspace', 'H'
 WHERE NOT EXISTS (SELECT 1 FROM workspaces);
 
-INSERT INTO people (name, email, role, avatar_color, initials)
-SELECT 'nisha', 'pk070821@gmail.com', 'Workspace Owner', '#40389c', 'N'
+INSERT INTO people (name, email, role, account_role, can_sign_in, avatar_color, initials)
+SELECT 'nisha', 'pk070821@gmail.com', 'Workspace Owner', 'admin', TRUE, '#40389c', 'N'
 WHERE NOT EXISTS (SELECT 1 FROM people WHERE email = 'pk070821@gmail.com');
+
+-- Ensure existing owner/primary registered account becomes admin on upgrade if no password-enabled admin exists yet
+UPDATE people
+SET account_role = 'admin'
+WHERE NOT EXISTS (
+    SELECT 1 FROM people WHERE account_role = 'admin' AND password_hash IS NOT NULL
+)
+AND (
+    role ILIKE '%owner%'
+    OR id = (SELECT id FROM people WHERE password_hash IS NOT NULL ORDER BY id ASC LIMIT 1)
+);
 
 DO $$
 DECLARE

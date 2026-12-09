@@ -1,3 +1,4 @@
+const db = require('../config/db');
 const { verifyToken } = require('../utils/auth');
 
 function extractToken(req) {
@@ -19,14 +20,39 @@ function attachUser(req, res, next) {
   next();
 }
 
-function requireAuth(req, res, next) {
-  const token = extractToken(req);
-  const decoded = verifyToken(token);
-  if (!decoded) {
-    return res.status(401).json({ error: 'Authentication required' });
+async function requireAuth(req, res, next) {
+  try {
+    const token = extractToken(req);
+    const decoded = verifyToken(token);
+    if (!decoded?.id) {
+      return res.status(401).json({ error: 'Authentication required' });
+    }
+
+    const { rows } = await db.query(
+      'SELECT id, name, email, role, account_role, can_sign_in FROM people WHERE id = $1',
+      [decoded.id]
+    );
+    if (!rows.length) {
+      return res.status(401).json({ error: 'User account not found' });
+    }
+    if (!rows[0].can_sign_in) {
+      return res.status(403).json({
+        error: 'Your sign-in access has been paused by an administrator.',
+      });
+    }
+
+    req.user = rows[0];
+    next();
+  } catch (err) {
+    next(err);
   }
-  req.user = decoded;
+}
+
+function requireAdmin(req, res, next) {
+  if (req.user?.account_role !== 'admin') {
+    return res.status(403).json({ error: 'Admin access required' });
+  }
   next();
 }
 
-module.exports = { attachUser, requireAuth };
+module.exports = { attachUser, requireAuth, requireAdmin };

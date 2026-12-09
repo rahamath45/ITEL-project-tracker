@@ -35,7 +35,7 @@ async function getProjectBoard(req, res, next) {
           [id]
         ),
         db.query(
-          `SELECT ia.item_id, p.id, p.name, p.email, p.role, p.avatar_color, p.initials, p.is_registered
+          `SELECT ia.item_id, p.id, p.name, p.email, p.role, p.account_role, p.avatar_color, p.initials, p.is_registered
            FROM item_assignees ia
            JOIN people p ON p.id = ia.person_id
            JOIN items i ON i.id = ia.item_id
@@ -54,7 +54,7 @@ async function getProjectBoard(req, res, next) {
           [id]
         ),
         db.query(
-          `SELECT so.subitem_id, p.id, p.name, p.email, p.role, p.avatar_color, p.initials, p.is_registered
+          `SELECT so.subitem_id, p.id, p.name, p.email, p.role, p.account_role, p.avatar_color, p.initials, p.is_registered
            FROM subitem_owners so
            JOIN people p ON p.id = so.person_id
            JOIN subitems s ON s.id = so.subitem_id
@@ -214,6 +214,11 @@ async function updateProject(req, res, next) {
   try {
     const { id } = req.params;
     const { name, description, is_favorite } = req.body;
+
+    if ((name !== undefined || description !== undefined) && req.user?.account_role !== 'admin') {
+      return res.status(403).json({ error: 'Only an Admin can rename or edit a project.' });
+    }
+
     const fields = [];
     const values = [];
     let idx = 1;

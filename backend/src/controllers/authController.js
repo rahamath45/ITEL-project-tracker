@@ -19,6 +19,8 @@ function sanitizeUser(row) {
     name: row.name,
     email: row.email,
     role: row.role,
+    account_role: row.account_role || 'user',
+    can_sign_in: row.can_sign_in !== false,
     avatar_color: row.avatar_color,
     initials: row.initials,
     is_registered: row.is_registered,
@@ -46,9 +48,33 @@ function validateStrongPassword(password) {
   return null;
 }
 
+async function getSetupStatus(req, res, next) {
+  try {
+    const { rows } = await db.query(
+      "SELECT COUNT(*)::int AS admin_count FROM people WHERE account_role = 'admin' AND password_hash IS NOT NULL"
+    );
+    res.json({ needsAdminSetup: rows[0].admin_count === 0 });
+  } catch (err) {
+    next(err);
+  }
+}
+
+/**
+ * Public registration is strictly restricted to first-time initial Admin setup.
+ * Once an Admin exists, all Users & Admins must be created by an Admin.
+ */
 async function register(req, res, next) {
   try {
-    const { name, email, password, role = 'Member' } = req.body;
+    const adminCheck = await db.query(
+      "SELECT COUNT(*)::int AS admin_count FROM people WHERE account_role = 'admin' AND password_hash IS NOT NULL"
+    );
+    if (adminCheck.rows[0].admin_count > 0) {
+      return res.status(403).json({
+        error: 'Account creation is managed by an Admin. Please sign in with your provided credentials.',
+      });
+    }
+
+    const { name, email, password, role = 'Admin' } = req.body;
 
     if (!name || !name.trim()) {
       return res.status(400).json({ error: 'Full name is required' });
@@ -71,19 +97,13 @@ async function register(req, res, next) {
     let userRow;
     if (existing.rows.length > 0) {
       const found = existing.rows[0];
-      if (found.password_hash) {
-        return res.status(409).json({
-          error: 'An account with this email already exists. Please sign in.',
-        });
-      }
-      // Invited-only member completing registration
       const updated = await db.query(
         `UPDATE people
-         SET name = $1, role = $2, initials = $3, password_hash = $4,
-             is_registered = TRUE, last_login_at = NOW()
+         SET name = $1, role = $2, account_role = 'admin', can_sign_in = TRUE,
+             initials = $3, password_hash = $4, is_registered = TRUE, last_login_at = NOW()
          WHERE id = $5
          RETURNING *`,
-        [displayName, role.trim() || found.role || 'Member', initials, passwordHash, found.id]
+        [displayName, role.trim() || found.role || 'Admin', initials, passwordHash, found.id]
       );
       userRow = updated.rows[0];
     } else {
@@ -91,24 +111,29 @@ async function register(req, res, next) {
       const avatarColor = AVATAR_COLORS[countRes.rows[0].cnt % AVATAR_COLORS.length];
 
       const inserted = await db.query(
-        `INSERT INTO people (name, email, role, avatar_color, initials, password_hash, is_registered, last_login_at)
-         VALUES ($1, $2, $3, $4, $5, $6, TRUE, NOW())
+        `INSERT INTO people (name, email, role, account_role, can_sign_in, avatar_color, initials, password_hash, is_registered, last_login_at)
+         VALUES ($1, $2, $3, 'admin', TRUE, $4, $5, $6, TRUE, NOW())
          RETURNING *`,
-        [displayName, normalizedEmail, role.trim() || 'Member', avatarColor, initials, passwordHash]
+        [displayName, normalizedEmail, role.trim() || 'Admin', avatarColor, initials, passwordHash]
       );
       userRow = inserted.rows[0];
     }
 
     const user = sanitizeUser(userRow);
-    const token = signToken({ id: user.id, email: user.email, name: user.name });
+    const token = signToken({
+      id: user.id,
+      email: user.email,
+      name: user.name,
+      account_role: user.account_role,
+    });
 
     await recordActivity(db, {
       actor_id: user.id,
       entity_type: 'auth',
-      action: 'Registered',
-      field_name: 'Member',
+      action: 'Registered Admin',
+      field_name: 'Admin',
       new_value: `${user.name} (${user.email})`,
-      details: `Registered account as ${user.role}`,
+      details: `Initialized Admin account (${user.email})`,
     });
 
     res.status(201).json({ token, user });
@@ -134,7 +159,7 @@ async function login(req, res, next) {
     const found = rows[0];
     if (!found.password_hash) {
       return res.status(401).json({
-        error: 'This email was invited but has not registered yet. Please register first.',
+        error: 'This account does not have a password yet. Ask an Admin to set your credentials.',
       });
     }
 
@@ -143,19 +168,30 @@ async function login(req, res, next) {
       return res.status(401).json({ error: 'Invalid email or password' });
     }
 
+    if (found.can_sign_in === false) {
+      return res.status(403).json({
+        error: 'Your sign-in access has been paused by an administrator.',
+      });
+    }
+
     const updated = await db.query(
       'UPDATE people SET last_login_at = NOW() WHERE id = $1 RETURNING *',
       [found.id]
     );
 
     const user = sanitizeUser(updated.rows[0]);
-    const token = signToken({ id: user.id, email: user.email, name: user.name });
+    const token = signToken({
+      id: user.id,
+      email: user.email,
+      name: user.name,
+      account_role: user.account_role,
+    });
 
     await recordActivity(db, {
       actor_id: user.id,
       entity_type: 'auth',
       action: 'Signed in',
-      details: `${user.name} signed in to workspace`,
+      details: `${user.name} (${user.account_role}) signed in`,
     });
 
     res.json({ token, user });
@@ -216,4 +252,14 @@ async function changePassword(req, res, next) {
   }
 }
 
-module.exports = { register, login, getCurrentUser, changePassword };
+module.exports = {
+  getSetupStatus,
+  register,
+  login,
+  getCurrentUser,
+  changePassword,
+  validateStrongPassword,
+  computeInitials,
+  sanitizeUser,
+  AVATAR_COLORS,
+};

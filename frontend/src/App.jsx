@@ -13,6 +13,7 @@ import BulkActionBar from './components/board/BulkActionBar';
 import BoardViews from './components/board/BoardViews';
 import { MyWorkView, InsightsView, AutomateView } from './components/board/CreativeViews';
 import ActivityLogView from './components/board/ActivityLogView';
+import AdminUsersView from './components/admin/AdminUsersView';
 import PersonPicker from './components/popovers/PersonPicker';
 import StatusPicker from './components/popovers/StatusPicker';
 import DatePicker from './components/popovers/DatePicker';
@@ -103,6 +104,8 @@ export default function App() {
       setAuthToken(null);
       setAuthUser(null);
       setBoardData(null);
+      setActiveRailSection('workspace');
+      setActiveView('table');
     };
     window.addEventListener('auth:expired', onAuthExpired);
     return () => window.removeEventListener('auth:expired', onAuthExpired);
@@ -134,6 +137,8 @@ export default function App() {
   const handleAuthSuccess = async ({ token, user }) => {
     setAuthToken(token);
     setAuthUser(user);
+    setActiveRailSection('workspace');
+    setActiveView('table');
     await loadInitialData();
   };
 
@@ -143,6 +148,8 @@ export default function App() {
     setBoardData(null);
     setSelectedItemIds([]);
     setUpdatesDrawerItem(null);
+    setActiveRailSection('workspace');
+    setActiveView('table');
   };
 
   const handleSelectProject = async (projectId) => {
@@ -404,16 +411,38 @@ export default function App() {
   const processedGroups = useMemo(() => {
     if (!boardData?.groups) return [];
     const q = searchQuery.trim().toLowerCase();
+    const hasFilter = Boolean(q || personFilterId || statusFilter !== null);
+
+    const itemMatchesQuery = (item) => {
+      if (!q) return true;
+      if (item.title.toLowerCase().includes(q)) return true;
+      if ((item.status || '').toLowerCase().includes(q)) return true;
+      if (formatBoardDate(item.due_date).toLowerCase().includes(q)) return true;
+      if ((item.assignees || []).some((a) => a.name.toLowerCase().includes(q))) return true;
+      if (
+        Object.values(item.custom_values || {}).some((v) =>
+          String(v ?? '').toLowerCase().includes(q)
+        )
+      ) {
+        return true;
+      }
+      if (
+        (item.subitems || []).some(
+          (s) =>
+            s.title.toLowerCase().includes(q) ||
+            (s.status || '').toLowerCase().includes(q) ||
+            formatBoardDate(s.due_date).toLowerCase().includes(q) ||
+            (s.owners || []).some((o) => o.name.toLowerCase().includes(q))
+        )
+      ) {
+        return true;
+      }
+      return false;
+    };
 
     const filterAndSortItems = (list) => {
       let filtered = list.filter((item) => {
-        if (q) {
-          const itemMatches = item.title.toLowerCase().includes(q);
-          const subMatches = (item.subitems || []).some((s) =>
-            s.title.toLowerCase().includes(q)
-          );
-          if (!itemMatches && !subMatches) return false;
-        }
+        if (!itemMatchesQuery(item)) return false;
 
         if (personFilterId) {
           const itemHasPerson = (item.assignees || []).some(
@@ -454,6 +483,18 @@ export default function App() {
         ...grp,
         items: filterAndSortItems(grp.items || []),
       }));
+
+      if (hasFilter) {
+        return nativeGroups.filter((g) => {
+          const groupTitleMatches =
+            Boolean(q) &&
+            !personFilterId &&
+            statusFilter === null &&
+            g.title.toLowerCase().includes(q);
+          return groupTitleMatches || g.items.length > 0;
+        });
+      }
+
       return showEmptyGroups
         ? nativeGroups
         : nativeGroups.filter((g) => g.items.length > 0);
@@ -522,8 +563,10 @@ export default function App() {
     id: 1,
     name: 'nisha',
     initials: 'N',
+    account_role: 'user',
     avatar_color: '#40389c',
   };
+  const isAdmin = currentUser?.account_role === 'admin';
 
   const toggleSelectItem = (itemId) => {
     setSelectedItemIds((prev) =>
@@ -564,10 +607,18 @@ export default function App() {
     <div className="app-shell">
       <TopBar
         currentUser={currentUser}
+        isAdmin={isAdmin}
         boardData={boardData}
         projects={projects}
-        onSelectProject={handleSelectProject}
-        onOpenInviteModal={() => setInviteModalOpen(true)}
+        onSelectProject={(pid) => {
+          setActiveRailSection('workspace');
+          setActiveView('table');
+          handleSelectProject(pid);
+        }}
+        onOpenAdminUsers={() => {
+          setActiveRailSection('admin-users');
+          setActiveView('admin-users');
+        }}
         onOpenNewProject={() => setNewProjectModalOpen(true)}
         onOpenActivityLog={() => {
           setActiveRailSection('activity');
@@ -580,6 +631,7 @@ export default function App() {
       <div className="main-body">
         <LeftRail
           activeSection={activeRailSection}
+          isAdmin={isAdmin}
           onSelectSection={(sec) => {
             setActiveRailSection(sec);
             if (sec === 'workspace') setActiveView('table');
@@ -587,24 +639,28 @@ export default function App() {
             else if (sec === 'activity') setActiveView('activity');
             else if (sec === 'insights') setActiveView('insights');
             else if (sec === 'automations') setActiveView('automate');
+            else if (sec === 'admin-users' && isAdmin) setActiveView('admin-users');
+            else if (sec === 'favorites') setActiveView('table');
           }}
-          onOpenInviteModal={() => setInviteModalOpen(true)}
         />
 
-        <WorkspaceSidebar
-          workspace={workspace}
-          projects={projects}
-          activeProjectId={activeProjectId}
-          boardData={boardData}
-          peopleCount={people.length}
-          onSelectProject={handleSelectProject}
-          onOpenNewProject={() => setNewProjectModalOpen(true)}
-          onRenameProject={handleRenameProject}
-          onDeleteProject={handleDeleteProject}
-          onRenameWorkspace={handleRenameWorkspace}
-          onToggleFavoriteProject={handleToggleFavoriteProject}
-          favoritesOnly={activeRailSection === 'favorites'}
-        />
+        {!(activeView === 'admin-users' && isAdmin) && (
+          <WorkspaceSidebar
+            workspace={workspace}
+            projects={projects}
+            activeProjectId={activeProjectId}
+            boardData={boardData}
+            peopleCount={people.length}
+            isAdmin={isAdmin}
+            onSelectProject={handleSelectProject}
+            onOpenNewProject={() => setNewProjectModalOpen(true)}
+            onRenameProject={handleRenameProject}
+            onDeleteProject={handleDeleteProject}
+            onRenameWorkspace={handleRenameWorkspace}
+            onToggleFavoriteProject={handleToggleFavoriteProject}
+            favoritesOnly={activeRailSection === 'favorites'}
+          />
+        )}
 
         <main className="board-canvas">
           {errorMsg && (
@@ -632,7 +688,15 @@ export default function App() {
             </div>
           )}
 
-          {loading ? (
+          {activeView === 'admin-users' && isAdmin ? (
+            <AdminUsersView
+              currentUser={currentUser}
+              onPeopleChanged={async () => {
+                const updatedPeople = await api.getPeople();
+                setPeople(updatedPeople);
+              }}
+            />
+          ) : loading ? (
             <div style={{ padding: 40, color: '#64748b' }}>
               Loading workspace...
             </div>
@@ -642,6 +706,7 @@ export default function App() {
                 project={boardData.project}
                 groups={boardData.groups || []}
                 people={people}
+                isAdmin={isAdmin}
                 activeView={activeView}
                 onChangeView={setActiveView}
                 onRenameProject={handleRenameProject}
@@ -710,6 +775,7 @@ export default function App() {
                         key={group.id}
                         group={group}
                         columns={boardData.columns || []}
+                        searchQuery={searchQuery}
                         selectedItemIds={selectedItemIds}
                         onToggleSelectItem={toggleSelectItem}
                         onToggleSelectGroup={toggleSelectGroup}
@@ -818,70 +884,71 @@ export default function App() {
       {/* Popovers */}
       {(activePopover?.type === 'item-person' ||
         activePopover?.type === 'subitem-owner') && (
-        <PersonPicker
-          anchorRect={activePopover.anchorRect}
-          people={people}
-          selectedIds={activePopover.selectedIds || []}
-          onInvitePerson={handleInvitePerson}
-          onChangeAssignees={(nextIds) => {
-            if (activePopover.type === 'item-person') {
-              handleChangeItemAssignees(activePopover.targetId, nextIds);
-            } else {
-              handleChangeSubitemOwners(activePopover.targetId, nextIds);
-            }
-          }}
-          onClose={() => setActivePopover(null)}
-        />
-      )}
+          <PersonPicker
+            anchorRect={activePopover.anchorRect}
+            people={people}
+            selectedIds={activePopover.selectedIds || []}
+            isAdmin={isAdmin}
+            onInvitePerson={handleInvitePerson}
+            onChangeAssignees={(nextIds) => {
+              if (activePopover.type === 'item-person') {
+                handleChangeItemAssignees(activePopover.targetId, nextIds);
+              } else {
+                handleChangeSubitemOwners(activePopover.targetId, nextIds);
+              }
+            }}
+            onClose={() => setActivePopover(null)}
+          />
+        )}
 
       {(activePopover?.type === 'item-status' ||
         activePopover?.type === 'subitem-status' ||
         activePopover?.type === 'item-custom-status') && (
-        <StatusPicker
-          anchorRect={activePopover.anchorRect}
-          currentValue={activePopover.currentValue}
-          variant={activePopover.variant || 'status'}
-          onSelect={(val) => {
-            if (activePopover.type === 'item-status') {
-              handleUpdateItem(activePopover.targetId, { status: val });
-            } else if (activePopover.type === 'subitem-status') {
-              handleUpdateSubitem(activePopover.targetId, { status: val });
-            } else {
-              handleUpdateItem(activePopover.targetId, {
-                custom_values: {
-                  ...(activePopover.currentCustomValues || {}),
-                  [activePopover.columnId]: val,
-                },
-              });
-            }
-          }}
-          onClose={() => setActivePopover(null)}
-        />
-      )}
+          <StatusPicker
+            anchorRect={activePopover.anchorRect}
+            currentValue={activePopover.currentValue}
+            variant={activePopover.variant || 'status'}
+            onSelect={(val) => {
+              if (activePopover.type === 'item-status') {
+                handleUpdateItem(activePopover.targetId, { status: val });
+              } else if (activePopover.type === 'subitem-status') {
+                handleUpdateSubitem(activePopover.targetId, { status: val });
+              } else {
+                handleUpdateItem(activePopover.targetId, {
+                  custom_values: {
+                    ...(activePopover.currentCustomValues || {}),
+                    [activePopover.columnId]: val,
+                  },
+                });
+              }
+            }}
+            onClose={() => setActivePopover(null)}
+          />
+        )}
 
       {(activePopover?.type === 'item-date' ||
         activePopover?.type === 'subitem-date' ||
         activePopover?.type === 'item-custom-date') && (
-        <DatePicker
-          anchorRect={activePopover.anchorRect}
-          currentValue={activePopover.currentValue}
-          onSelect={(val) => {
-            if (activePopover.type === 'item-date') {
-              handleUpdateItem(activePopover.targetId, { due_date: val });
-            } else if (activePopover.type === 'subitem-date') {
-              handleUpdateSubitem(activePopover.targetId, { due_date: val });
-            } else {
-              handleUpdateItem(activePopover.targetId, {
-                custom_values: {
-                  ...(activePopover.currentCustomValues || {}),
-                  [activePopover.columnId]: val,
-                },
-              });
-            }
-          }}
-          onClose={() => setActivePopover(null)}
-        />
-      )}
+          <DatePicker
+            anchorRect={activePopover.anchorRect}
+            currentValue={activePopover.currentValue}
+            onSelect={(val) => {
+              if (activePopover.type === 'item-date') {
+                handleUpdateItem(activePopover.targetId, { due_date: val });
+              } else if (activePopover.type === 'subitem-date') {
+                handleUpdateSubitem(activePopover.targetId, { due_date: val });
+              } else {
+                handleUpdateItem(activePopover.targetId, {
+                  custom_values: {
+                    ...(activePopover.currentCustomValues || {}),
+                    [activePopover.columnId]: val,
+                  },
+                });
+              }
+            }}
+            onClose={() => setActivePopover(null)}
+          />
+        )}
 
       {addColumnAnchor && (
         <AddColumnPopover
@@ -911,8 +978,8 @@ export default function App() {
       {inviteModalOpen && (
         <InvitePersonModal
           people={people}
+          isAdmin={isAdmin}
           onInvite={handleInvitePerson}
-          onDeletePerson={handleDeletePerson}
           onClose={() => setInviteModalOpen(false)}
         />
       )}

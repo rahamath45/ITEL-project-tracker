@@ -24,6 +24,7 @@ export default function BoardHeader({
   project,
   groups = [],
   people,
+  isAdmin = false,
   activeView,
   onChangeView,
   onRenameProject,
@@ -55,11 +56,11 @@ export default function BoardHeader({
         setMoreMenuOpen(false);
       }
     };
-    document.addEventListener('mousedown', onMouseDown);
-    document.addEventListener('keydown', onKeyDown);
+    document.addEventListener('pointerdown', onMouseDown, true);
+    document.addEventListener('keydown', onKeyDown, true);
     return () => {
-      document.removeEventListener('mousedown', onMouseDown);
-      document.removeEventListener('keydown', onKeyDown);
+      document.removeEventListener('pointerdown', onMouseDown, true);
+      document.removeEventListener('keydown', onKeyDown, true);
     };
   }, []);
 
@@ -93,7 +94,7 @@ export default function BoardHeader({
           />
           <div>
             <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-              {editingTitle ? (
+              {editingTitle && isAdmin ? (
                 <input
                   className="board-title-input"
                   value={titleValue}
@@ -108,11 +109,14 @@ export default function BoardHeader({
               ) : (
                 <h1
                   className="board-title-text"
+                  style={{ cursor: isAdmin ? 'pointer' : 'default' }}
                   onClick={() => {
-                    setTitleValue(project?.name || '');
-                    setEditingTitle(true);
+                    if (isAdmin) {
+                      setTitleValue(project?.name || '');
+                      setEditingTitle(true);
+                    }
                   }}
-                  title="Click to rename project"
+                  title={isAdmin ? 'Click to rename project' : project?.name}
                 >
                   {project?.name}
                 </h1>
@@ -137,17 +141,19 @@ export default function BoardHeader({
 
           {menuOpen && (
             <div className="dropdown-menu" style={{ top: 44, left: 16 }}>
-              <button
-                className="dropdown-item"
-                onClick={() => {
-                  setTitleValue(project?.name || '');
-                  setEditingTitle(true);
-                  setMenuOpen(false);
-                }}
-              >
-                <Pencil size={14} />
-                <span>Rename project</span>
-              </button>
+              {isAdmin && (
+                <button
+                  className="dropdown-item"
+                  onClick={() => {
+                    setTitleValue(project?.name || '');
+                    setEditingTitle(true);
+                    setMenuOpen(false);
+                  }}
+                >
+                  <Pencil size={14} />
+                  <span>Rename project</span>
+                </button>
+              )}
               <button
                 className="dropdown-item"
                 onClick={() => {
@@ -158,7 +164,7 @@ export default function BoardHeader({
                 <Plus size={14} />
                 <span>Add new group</span>
               </button>
-              {canDeleteProject && (
+              {isAdmin && canDeleteProject && (
                 <button
                   className="dropdown-item danger"
                   onClick={() => {
@@ -223,18 +229,20 @@ export default function BoardHeader({
 
             {moreMenuOpen && (
               <div className="dropdown-menu" style={{ right: 0, top: 36 }}>
-                <button
-                  type="button"
-                  className="dropdown-item"
-                  onClick={() => {
-                    setTitleValue(project?.name || '');
-                    setEditingTitle(true);
-                    setMoreMenuOpen(false);
-                  }}
-                >
-                  <Pencil size={14} />
-                  <span>Rename project</span>
-                </button>
+                {isAdmin && (
+                  <button
+                    type="button"
+                    className="dropdown-item"
+                    onClick={() => {
+                      setTitleValue(project?.name || '');
+                      setEditingTitle(true);
+                      setMoreMenuOpen(false);
+                    }}
+                  >
+                    <Pencil size={14} />
+                    <span>Rename project</span>
+                  </button>
+                )}
                 <button
                   type="button"
                   className="dropdown-item"
@@ -268,7 +276,7 @@ export default function BoardHeader({
                   <Download size={14} />
                   <span>Export board CSV</span>
                 </button>
-                {canDeleteProject && (
+                {isAdmin && canDeleteProject && (
                   <button
                     type="button"
                     className="dropdown-item danger"

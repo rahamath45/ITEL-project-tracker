@@ -24,10 +24,11 @@ function formatShortTime(iso) {
 
 export default function TopBar({
   currentUser,
+  isAdmin,
   boardData,
   projects,
   onSelectProject,
-  onOpenInviteModal,
+  onOpenAdminUsers,
   onOpenNewProject,
   onOpenActivityLog,
   onOpenChangePassword,
@@ -114,6 +115,9 @@ export default function TopBar({
   const matchedItems = [];
   if (trimmed && boardData?.groups) {
     for (const grp of boardData.groups) {
+      if (grp.title.toLowerCase().includes(trimmed)) {
+        matchedItems.push({ type: 'Group', title: grp.title, group: boardData.project?.name || 'Board' });
+      }
       for (const item of grp.items || []) {
         if (item.title.toLowerCase().includes(trimmed)) {
           matchedItems.push({ type: 'Item', title: item.title, group: grp.title });
@@ -470,15 +474,17 @@ export default function TopBar({
           )}
         </div>
 
-        {/* Invite Team Member */}
-        <button
-          type="button"
-          className="icon-btn"
-          title="Invite team members"
-          onClick={onOpenInviteModal}
-        >
-          <UserPlus size={18} strokeWidth={1.8} />
-        </button>
+        {/* Admin Manage Users shortcut (Admin only) */}
+        {isAdmin && (
+          <button
+            type="button"
+            className="icon-btn"
+            title="Admin: Add / Manage Users"
+            onClick={onOpenAdminUsers}
+          >
+            <UserPlus size={18} strokeWidth={1.8} />
+          </button>
+        )}
 
         {/* User Account Menu */}
         <div style={{ position: 'relative' }}>
@@ -502,16 +508,28 @@ export default function TopBar({
           {openMenu === 'profile' && (
             <div
               className="dropdown-menu"
-              style={{ right: 0, top: 40, minWidth: 220, color: '#0f172a' }}
+              style={{ right: 0, top: 40, minWidth: 230, color: '#0f172a' }}
             >
               <div style={{ padding: '8px 10px', borderBottom: '1px solid #e2e8f0', marginBottom: 4 }}>
-                <div style={{ fontWeight: 700, fontSize: 13.5 }}>{currentUser?.name}</div>
-                <div style={{ fontSize: 11.5, color: '#64748b' }}>{currentUser?.email}</div>
-                {currentUser?.role && (
-                  <div style={{ fontSize: 11, color: '#2563eb', fontWeight: 600, marginTop: 2 }}>
-                    {currentUser.role}
-                  </div>
-                )}
+                <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                  <span style={{ fontWeight: 700, fontSize: 13.5 }}>{currentUser?.name}</span>
+                  <span
+                    style={{
+                      fontSize: 10,
+                      fontWeight: 700,
+                      color: isAdmin ? '#6d28d9' : '#0369a1',
+                      background: isAdmin ? '#ede9fe' : '#e0f2fe',
+                      padding: '1px 6px',
+                      borderRadius: 4,
+                      textTransform: 'uppercase',
+                    }}
+                  >
+                    {isAdmin ? 'Admin' : 'User'}
+                  </span>
+                </div>
+                <div style={{ fontSize: 11.5, color: '#64748b', marginTop: 2 }}>
+                  {currentUser?.email}
+                </div>
               </div>
               <button
                 type="button"

@@ -1,10 +1,12 @@
 import React, { useState } from 'react';
 import { Plus, User, Trash2 } from 'lucide-react';
 import { formatBoardDate, getStatusColor } from '../../utils/constants';
+import { highlightMatch } from '../../utils/highlight';
 
 export default function SubitemsTable({
   item,
   groupColor,
+  searchQuery = '',
   activePopover,
   onCreateSubitem,
   onUpdateSubitem,
@@ -108,7 +110,7 @@ export default function SubitemsTable({
                               setEditingText(sub.title);
                             }}
                           >
-                            {sub.title}
+                            {highlightMatch(sub.title, searchQuery)}
                           </span>
                         )}
                         <button

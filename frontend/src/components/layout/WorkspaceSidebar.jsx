@@ -17,6 +17,7 @@ export default function WorkspaceSidebar({
   activeProjectId,
   boardData,
   peopleCount,
+  isAdmin = false,
   onSelectProject,
   onOpenNewProject,
   onRenameProject,
@@ -45,11 +46,11 @@ export default function WorkspaceSidebar({
     const onKeyDown = (e) => {
       if (e.key === 'Escape') setMenuOpenId(null);
     };
-    document.addEventListener('mousedown', onMouseDown);
-    document.addEventListener('keydown', onKeyDown);
+    document.addEventListener('pointerdown', onMouseDown, true);
+    document.addEventListener('keydown', onKeyDown, true);
     return () => {
-      document.removeEventListener('mousedown', onMouseDown);
-      document.removeEventListener('keydown', onKeyDown);
+      document.removeEventListener('pointerdown', onMouseDown, true);
+      document.removeEventListener('keydown', onKeyDown, true);
     };
   }, [menuOpenId]);
 
@@ -141,10 +142,13 @@ export default function WorkspaceSidebar({
             <button
               className="workspace-dropdown-btn"
               type="button"
-              title="Click to rename workspace"
+              title={isAdmin ? 'Click to rename workspace' : workspace?.name || 'Main workspace'}
+              style={{ cursor: isAdmin ? 'pointer' : 'default' }}
               onClick={() => {
-                setWsNameDraft(workspace?.name || 'Main workspace');
-                setRenamingWs(true);
+                if (isAdmin) {
+                  setWsNameDraft(workspace?.name || 'Main workspace');
+                  setRenamingWs(true);
+                }
               }}
             >
               <span style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
@@ -159,7 +163,7 @@ export default function WorkspaceSidebar({
                   {workspace?.name || 'Main workspace'}
                 </span>
               </span>
-              <Pencil size={13} color="#64748b" />
+              {isAdmin && <Pencil size={13} color="#64748b" />}
             </button>
           )}
 
@@ -262,17 +266,19 @@ export default function WorkspaceSidebar({
                     style={{ right: 4, top: 34 }}
                     onClick={(e) => e.stopPropagation()}
                   >
-                    <button
-                      className="dropdown-item"
-                      onClick={() => {
-                        setRenamingId(project.id);
-                        setRenameText(project.name);
-                        setMenuOpenId(null);
-                      }}
-                    >
-                      <Pencil size={14} />
-                      <span>Rename project</span>
-                    </button>
+                    {isAdmin && (
+                      <button
+                        className="dropdown-item"
+                        onClick={() => {
+                          setRenamingId(project.id);
+                          setRenameText(project.name);
+                          setMenuOpenId(null);
+                        }}
+                      >
+                        <Pencil size={14} />
+                        <span>Rename project</span>
+                      </button>
+                    )}
                     <button
                       className="dropdown-item"
                       onClick={() => {
@@ -289,7 +295,7 @@ export default function WorkspaceSidebar({
                         {project.is_favorite ? 'Remove star' : 'Star project'}
                       </span>
                     </button>
-                    {projects.length > 1 && (
+                    {isAdmin && projects.length > 1 && (
                       <button
                         className="dropdown-item danger"
                         onClick={() => {

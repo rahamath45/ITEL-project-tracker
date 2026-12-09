@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   Mail,
   Lock,
@@ -9,7 +9,7 @@ import {
   ArrowRight,
   Users,
   Layers,
-  CheckCircle2,
+  ShieldCheck,
   Check,
   X,
 } from 'lucide-react';
@@ -27,37 +27,37 @@ function getPasswordChecks(pw) {
 }
 
 export default function AuthPage({ onAuthSuccess }) {
-  const [mode, setMode] = useState('login'); // 'login' | 'register'
+  const [needsAdminSetup, setNeedsAdminSetup] = useState(false);
+  const [mode, setMode] = useState('login'); // 'login' | 'register' (only when needsAdminSetup)
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
-  const [role, setRole] = useState('Member');
+  const [role, setRole] = useState('Admin');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
-  const switchMode = (nextMode) => {
-    setMode(nextMode);
-    setError('');
-  };
+  useEffect(() => {
+    api
+      .getSetupStatus()
+      .then((res) => {
+        if (res?.needsAdminSetup) {
+          setNeedsAdminSetup(true);
+          setMode('register');
+        }
+      })
+      .catch(() => {});
+  }, []);
 
   const passwordChecks = getPasswordChecks(password);
   const passedCount = passwordChecks.filter((c) => c.ok).length;
   const isStrongPassword = passedCount === passwordChecks.length;
 
   const strengthLabel =
-    passedCount <= 2
-      ? 'Weak'
-      : passedCount <= 4
-      ? 'Medium'
-      : 'Strong';
+    passedCount <= 2 ? 'Weak' : passedCount <= 4 ? 'Medium' : 'Strong';
   const strengthColor =
-    passedCount <= 2
-      ? '#ef4444'
-      : passedCount <= 4
-      ? '#f59e0b'
-      : '#10b981';
+    passedCount <= 2 ? '#ef4444' : passedCount <= 4 ? '#f59e0b' : '#10b981';
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -85,7 +85,7 @@ export default function AuthPage({ onAuthSuccess }) {
           ? await api.register({
               name: name.trim(),
               email: email.trim(),
-              role: role.trim() || 'Member',
+              role: role.trim() || 'Admin',
               password,
             })
           : await api.login({
@@ -121,22 +121,22 @@ export default function AuthPage({ onAuthSuccess }) {
             Plan, assign, and ship every hardware & software milestone.
           </h1>
           <p className="auth-hero-subtitle">
-            Every registered member is synced directly to PostgreSQL and becomes
-            immediately available across Person & Owner pickers, Subitems, Updates,
-            and My Work views.
+            Role-based workspace for Admins and Team Users. Admins provision
+            accounts and audit trails; team members collaborate on boards,
+            subitems, and updates.
           </p>
 
           <div className="auth-feature-list">
             <div className="auth-feature-item">
               <div className="auth-feature-icon">
-                <Users size={18} color="#38bdf8" />
+                <Users size={18} color="#f5821f" />
               </div>
               <div>
                 <div style={{ fontWeight: 600, color: '#f8fafc', fontSize: 14 }}>
-                  Instant Team Directory Sync
+                  Admin-Managed Access Control
                 </div>
                 <div style={{ fontSize: 12.5, color: '#94a3b8', marginTop: 2 }}>
-                  Register once and appear automatically in every project board’s Person picker.
+                  Admins create User & Admin credentials in PostgreSQL and control sign-in access.
                 </div>
               </div>
             </div>
@@ -157,14 +157,14 @@ export default function AuthPage({ onAuthSuccess }) {
 
             <div className="auth-feature-item">
               <div className="auth-feature-icon">
-                <CheckCircle2 size={18} color="#34d399" />
+                <ShieldCheck size={18} color="#34d399" />
               </div>
               <div>
                 <div style={{ fontWeight: 600, color: '#f8fafc', fontSize: 14 }}>
-                  Live Insights, Kanban & Threaded Updates
+                  Immutable Audit & Activity Log
                 </div>
                 <div style={{ fontSize: 12.5, color: '#94a3b8', marginTop: 2 }}>
-                  Track completion rates, post @mentions, and log every update in PostgreSQL.
+                  Every task edit, deletion, and user action is permanently preserved in PostgreSQL.
                 </div>
               </div>
             </div>
@@ -179,31 +179,39 @@ export default function AuthPage({ onAuthSuccess }) {
       {/* Right Auth Card */}
       <div className="auth-form-panel">
         <div className="auth-card">
-          <div className="auth-tabs">
-            <button
-              type="button"
-              className={`auth-tab-btn ${mode === 'login' ? 'active' : ''}`}
-              onClick={() => switchMode('login')}
-            >
-              Sign In
-            </button>
-            <button
-              type="button"
-              className={`auth-tab-btn ${mode === 'register' ? 'active' : ''}`}
-              onClick={() => switchMode('register')}
-            >
-              Create Account
-            </button>
-          </div>
+          {needsAdminSetup && (
+            <div className="auth-tabs">
+              <button
+                type="button"
+                className={`auth-tab-btn ${mode === 'login' ? 'active' : ''}`}
+                onClick={() => {
+                  setMode('login');
+                  setError('');
+                }}
+              >
+                Sign In
+              </button>
+              <button
+                type="button"
+                className={`auth-tab-btn ${mode === 'register' ? 'active' : ''}`}
+                onClick={() => {
+                  setMode('register');
+                  setError('');
+                }}
+              >
+                Setup First Admin
+              </button>
+            </div>
+          )}
 
           <div style={{ marginBottom: 20 }}>
             <h2 style={{ fontSize: 22, fontWeight: 700, color: '#0f172a' }}>
-              {mode === 'login' ? 'Welcome back' : 'Register your account'}
+              {mode === 'login' ? 'Welcome back' : 'Initialize Admin Account'}
             </h2>
             <p style={{ fontSize: 13, color: '#64748b', marginTop: 4 }}>
               {mode === 'login'
-                ? 'Sign in with your registered email and password.'
-                : 'Your profile will be saved in PostgreSQL and added to the team Person list.'}
+                ? 'Sign in with the account your admin gave you.'
+                : 'No Admin exists yet. Create the first Admin account to manage users.'}
             </p>
           </div>
 
@@ -217,7 +225,7 @@ export default function AuthPage({ onAuthSuccess }) {
                     <input
                       type="text"
                       className="form-input auth-input"
-                      placeholder="e.g. Nisha or Karthik"
+                      placeholder="e.g. Nisha"
                       value={name}
                       onChange={(e) => setName(e.target.value)}
                       autoFocus
@@ -227,13 +235,13 @@ export default function AuthPage({ onAuthSuccess }) {
                 </div>
 
                 <div className="form-field">
-                  <label className="form-label">Role / Team</label>
+                  <label className="form-label">Job Title / Team</label>
                   <div className="auth-input-wrap">
                     <Briefcase size={15} className="auth-input-icon" />
                     <input
                       type="text"
                       className="form-input auth-input"
-                      placeholder="e.g. Battery Lead, Software Engineer"
+                      placeholder="e.g. Workspace Admin"
                       value={role}
                       onChange={(e) => setRole(e.target.value)}
                     />
@@ -249,7 +257,7 @@ export default function AuthPage({ onAuthSuccess }) {
                 <input
                   type="email"
                   className="form-input auth-input"
-                  placeholder="name@company.com"
+                  placeholder="name@itelfoundation.in"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   autoFocus={mode === 'login'}
@@ -269,7 +277,7 @@ export default function AuthPage({ onAuthSuccess }) {
                   autoComplete={mode === 'register' ? 'new-password' : 'current-password'}
                   placeholder={
                     mode === 'register'
-                      ? 'Create a strong password (e.g. Nisha@2026)'
+                      ? 'Create a strong unique password'
                       : 'Enter password'
                   }
                   value={password}
@@ -391,47 +399,28 @@ export default function AuthPage({ onAuthSuccess }) {
                 {submitting
                   ? 'Please wait...'
                   : mode === 'login'
-                  ? 'Sign In to Workspace'
-                  : 'Create Account & Enter'}
+                  ? 'Sign in'
+                  : 'Create Admin Account'}
               </span>
               <ArrowRight size={16} />
             </button>
           </form>
 
-          <div
-            style={{
-              marginTop: 18,
-              paddingTop: 14,
-              borderTop: '1px solid #e2e8f0',
-              fontSize: 12.5,
-              color: '#64748b',
-              textAlign: 'center',
-            }}
-          >
-            {mode === 'login' ? (
-              <>
-                New to iTEL Project Tracker?{' '}
-                <button
-                  type="button"
-                  style={{ color: '#f5821f', fontWeight: 600 }}
-                  onClick={() => switchMode('register')}
-                >
-                  Create Account
-                </button>
-              </>
-            ) : (
-              <>
-                Already registered?{' '}
-                <button
-                  type="button"
-                  style={{ color: '#f5821f', fontWeight: 600 }}
-                  onClick={() => switchMode('login')}
-                >
-                  Sign In
-                </button>
-              </>
-            )}
-          </div>
+          {!needsAdminSetup && (
+            <div
+              style={{
+                marginTop: 18,
+                paddingTop: 14,
+                borderTop: '1px solid #e2e8f0',
+                fontSize: 12.5,
+                color: '#64748b',
+                textAlign: 'center',
+              }}
+            >
+              Need an account? Ask your <strong>Admin</strong> to create your
+              email and password in the Admin panel.
+            </div>
+          )}
         </div>
       </div>
     </div>

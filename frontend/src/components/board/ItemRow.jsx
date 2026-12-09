@@ -12,12 +12,14 @@ import {
   getStatusColor,
   getPriorityColor,
 } from '../../utils/constants';
+import { highlightMatch } from '../../utils/highlight';
 import SubitemsTable from './SubitemsTable';
 
 export default function ItemRow({
   item,
   groupColor,
   visibleColumns,
+  searchQuery = '',
   isSelected,
   onToggleSelect,
   activePopover,
@@ -291,7 +293,7 @@ export default function ItemRow({
                     setEditingTitle(true);
                   }}
                 >
-                  {item.title}
+                  {highlightMatch(item.title, searchQuery)}
                 </span>
               )}
 
@@ -340,6 +342,7 @@ export default function ItemRow({
         <SubitemsTable
           item={item}
           groupColor={groupColor}
+          searchQuery={searchQuery}
           activePopover={activePopover}
           onCreateSubitem={onCreateSubitem}
           onUpdateSubitem={onUpdateSubitem}

@@ -44,6 +44,7 @@ async function request(path, options = {}) {
 
 export const api = {
   // Auth
+  getSetupStatus: () => request('/auth/setup-status'),
   register: (payload) =>
     request('/auth/register', { method: 'POST', body: JSON.stringify(payload) }),
   login: (payload) =>
@@ -51,6 +52,15 @@ export const api = {
   getMe: () => request('/auth/me'),
   changePassword: (payload) =>
     request('/auth/change-password', { method: 'POST', body: JSON.stringify(payload) }),
+
+  // Admin User Management
+  adminGetUsers: () => request('/admin/users'),
+  adminCreateUser: (payload) =>
+    request('/admin/users', { method: 'POST', body: JSON.stringify(payload) }),
+  adminUpdateUser: (id, payload) =>
+    request(`/admin/users/${id}`, { method: 'PATCH', body: JSON.stringify(payload) }),
+  adminDeleteUser: (id) =>
+    request(`/admin/users/${id}`, { method: 'DELETE' }),
 
   // Health
   health: () => request('/health'),

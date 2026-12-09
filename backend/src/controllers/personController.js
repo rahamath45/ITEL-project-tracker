@@ -14,7 +14,7 @@ function computeInitials(name) {
 async function getPeople(req, res, next) {
   try {
     const { rows } = await db.query(
-      'SELECT id, name, email, role, avatar_color, initials, is_registered, last_login_at, created_at FROM people ORDER BY id ASC'
+      'SELECT id, name, email, role, account_role, can_sign_in, avatar_color, initials, is_registered, last_login_at, created_at FROM people ORDER BY id ASC'
     );
     res.json(rows);
   } catch (err) {

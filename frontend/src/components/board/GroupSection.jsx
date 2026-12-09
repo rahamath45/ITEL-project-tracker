@@ -8,11 +8,13 @@ import {
   Pencil,
 } from 'lucide-react';
 import { GROUP_COLORS, getStatusColor } from '../../utils/constants';
+import { highlightMatch } from '../../utils/highlight';
 import ItemRow from './ItemRow';
 
 export default function GroupSection({
   group,
   columns,
+  searchQuery = '',
   selectedItemIds,
   onToggleSelectItem,
   onToggleSelectGroup,
@@ -49,11 +51,11 @@ export default function GroupSection({
     const onKeyDown = (e) => {
       if (e.key === 'Escape') setMenuOpen(false);
     };
-    document.addEventListener('mousedown', onMouseDown);
-    document.addEventListener('keydown', onKeyDown);
+    document.addEventListener('pointerdown', onMouseDown, true);
+    document.addEventListener('keydown', onKeyDown, true);
     return () => {
-      document.removeEventListener('mousedown', onMouseDown);
-      document.removeEventListener('keydown', onKeyDown);
+      document.removeEventListener('pointerdown', onMouseDown, true);
+      document.removeEventListener('keydown', onKeyDown, true);
     };
   }, [menuOpen]);
 
@@ -169,7 +171,7 @@ export default function GroupSection({
             }}
             title={isVirtual ? undefined : 'Click to rename group'}
           >
-            {group.title}
+            {highlightMatch(group.title, searchQuery)}
           </span>
         )}
 
@@ -296,6 +298,7 @@ export default function GroupSection({
                   item={item}
                   groupColor={group.color || '#579bfc'}
                   visibleColumns={visibleColumns}
+                  searchQuery={searchQuery}
                   isSelected={selectedItemIds.includes(item.id)}
                   onToggleSelect={onToggleSelectItem}
                   activePopover={activePopover}
