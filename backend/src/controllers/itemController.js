@@ -5,6 +5,7 @@ async function getItemContext(clientOrDb, itemId) {
   const { rows } = await clientOrDb.query(
     `SELECT i.id, i.title AS item_title, i.status AS item_status,
             TO_CHAR(i.due_date, 'YYYY-MM-DD') AS item_due_date,
+            i.custom_values AS item_custom_values,
             g.id AS group_id, g.title AS group_name,
             p.id AS project_id, p.name AS project_name, p.workspace_id
      FROM items i
@@ -180,16 +181,33 @@ async function updateItem(req, res, next) {
       });
     }
     if (custom_values !== undefined) {
-      await recordActivity(db, {
-        ...prevCtx,
-        item_id: Number(id),
-        item_title: rows[0].title,
-        actor_id: req.user?.id,
-        entity_type: 'item',
-        action: 'Updated field',
-        field_name: 'Custom column',
-        details: `Updated custom column values on "${rows[0].title}"`,
-      });
+      const prevComment = (prevCtx.item_custom_values && prevCtx.item_custom_values.comment) || '';
+      const nextComment = (rows[0].custom_values && rows[0].custom_values.comment) || '';
+      if (nextComment !== prevComment) {
+        await recordActivity(db, {
+          ...prevCtx,
+          item_id: Number(id),
+          item_title: rows[0].title,
+          actor_id: req.user?.id,
+          entity_type: 'item',
+          action: 'Updated comment',
+          field_name: 'Comments',
+          old_value: prevComment,
+          new_value: nextComment,
+          details: nextComment ? `${rows[0].title}: "${nextComment}"` : `${rows[0].title}: cleared comment`,
+        });
+      } else {
+        await recordActivity(db, {
+          ...prevCtx,
+          item_id: Number(id),
+          item_title: rows[0].title,
+          actor_id: req.user?.id,
+          entity_type: 'item',
+          action: 'Updated field',
+          field_name: 'Custom column',
+          details: `Updated custom column values on "${rows[0].title}"`,
+        });
+      }
     }
 
     res.json(rows[0]);
@@ -242,8 +260,8 @@ async function setItemAssignees(req, res, next) {
         item_id: Number(id),
         actor_id: req.user?.id,
         entity_type: 'item',
-        action: 'Person assigned',
-        field_name: 'Person',
+        action: 'Owner assigned',
+        field_name: 'Owner',
         old_value: prevNames,
         new_value: newNames,
         details: `${prevNames} -> ${newNames}`,
@@ -414,6 +432,25 @@ async function updateSubitem(req, res, next) {
           new_value: rows[0].title,
           details: `${prevSub.title} -> ${rows[0].title}`,
         });
+      }
+      if (custom_values !== undefined) {
+        const prevComment = (prevSub.custom_values && prevSub.custom_values.comment) || '';
+        const nextComment = (rows[0].custom_values && rows[0].custom_values.comment) || '';
+        if (nextComment !== prevComment) {
+          await recordActivity(db, {
+            ...ctx,
+            item_id: prevSub.item_id,
+            subitem_id: Number(id),
+            subitem_title: rows[0].title,
+            actor_id: req.user?.id,
+            entity_type: 'subitem',
+            action: 'Updated comment',
+            field_name: 'Comments',
+            old_value: prevComment,
+            new_value: nextComment,
+            details: nextComment ? `${rows[0].title}: "${nextComment}"` : `${rows[0].title}: cleared comment`,
+          });
+        }
       }
     }
 

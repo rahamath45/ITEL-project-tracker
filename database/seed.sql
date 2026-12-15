@@ -42,7 +42,7 @@ BEGIN
         RETURNING id INTO hashtic_proj_id;
 
         INSERT INTO board_columns (project_id, title, type, width, position) VALUES
-            (track_proj_id, 'Person', 'person', 110, 0),
+            (track_proj_id, 'Owner', 'person', 110, 0),
             (track_proj_id, 'Status', 'status', 140, 1),
             (track_proj_id, 'Date', 'date', 140, 2);
 
@@ -58,7 +58,7 @@ BEGIN
 
         -- Columns for HASHTIC
         INSERT INTO board_columns (project_id, title, type, width, position) VALUES
-            (hashtic_proj_id, 'Person', 'person', 110, 0),
+            (hashtic_proj_id, 'Owner', 'person', 110, 0),
             (hashtic_proj_id, 'Status', 'status', 140, 1),
             (hashtic_proj_id, 'Date', 'date', 140, 2);
 
@@ -129,3 +129,5 @@ BEGIN
         FROM projects WHERE name = 'HASHTIC' LIMIT 1;
     END IF;
 END $$;
+
+UPDATE board_columns SET title = 'Owner' WHERE type = 'person' AND title = 'Person';

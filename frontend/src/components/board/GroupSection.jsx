@@ -59,7 +59,15 @@ export default function GroupSection({
     };
   }, [menuOpen]);
 
-  const visibleColumns = columns.filter((c) => !c.is_hidden);
+  const baseVisibleColumns = columns.filter((c) => !c.is_hidden);
+  const commentsCol = { id: '__comments__', type: 'comments', title: 'Comments', width: 220 };
+  const dateIdx = baseVisibleColumns.findIndex((c) => c.type === 'date' && c.title === 'Date');
+  const visibleColumns = [...baseVisibleColumns];
+  if (dateIdx >= 0) {
+    visibleColumns.splice(dateIdx + 1, 0, commentsCol);
+  } else {
+    visibleColumns.push(commentsCol);
+  }
   const items = group.items || [];
   const itemCountLabel =
     items.length === 0

@@ -23,7 +23,16 @@ async function getProjectBoard(req, res, next) {
     }
     const project = projRes.rows[0];
 
-    const [colRes, groupRes, itemRes, itemAssigneeRes, subitemRes, subitemOwnerRes, updateCountRes] =
+    const [
+      colRes,
+      groupRes,
+      itemRes,
+      itemAssigneeRes,
+      subitemRes,
+      subitemOwnerRes,
+      updateCountRes,
+      latestCommentRes,
+    ] =
       await Promise.all([
         db.query('SELECT * FROM board_columns WHERE project_id = $1 ORDER BY position ASC, id ASC', [id]),
         db.query('SELECT * FROM groups WHERE project_id = $1 ORDER BY position ASC, id ASC', [id]),
@@ -71,7 +80,27 @@ async function getProjectBoard(req, res, next) {
            GROUP BY u.item_id`,
           [id]
         ),
+        db.query(
+          `SELECT DISTINCT ON (u.item_id)
+                  u.item_id,
+                  u.body AS latest_comment,
+                  p.name AS latest_comment_author
+           FROM item_updates u
+           JOIN items i ON i.id = u.item_id
+           LEFT JOIN people p ON p.id = u.author_id
+           WHERE i.project_id = $1 AND u.parent_id IS NULL
+           ORDER BY u.item_id, u.created_at DESC, u.id DESC`,
+          [id]
+        ),
       ]);
+
+    const latestCommentByItem = new Map();
+    for (const row of latestCommentRes.rows) {
+      latestCommentByItem.set(row.item_id, {
+        text: row.latest_comment,
+        author: row.latest_comment_author || 'Member',
+      });
+    }
 
     const assigneesByItem = new Map();
     for (const row of itemAssigneeRes.rows) {
@@ -104,11 +133,14 @@ async function getProjectBoard(req, res, next) {
 
     const itemsByGroup = new Map();
     for (const item of itemRes.rows) {
+      const latestComment = latestCommentByItem.get(item.id) || null;
       const enrichedItem = {
         ...item,
         assignees: assigneesByItem.get(item.id) || [],
         subitems: subitemsByItem.get(item.id) || [],
         updates_count: updatesCountByItem.get(item.id) || 0,
+        latest_comment: latestComment?.text || '',
+        latest_comment_author: latestComment?.author || '',
       };
       if (!itemsByGroup.has(item.group_id)) itemsByGroup.set(item.group_id, []);
       itemsByGroup.get(item.group_id).push(enrichedItem);
@@ -159,7 +191,7 @@ async function createProject(req, res, next) {
 
     await client.query(
       `INSERT INTO board_columns (project_id, title, type, width, position) VALUES
-       ($1, 'Person', 'person', 110, 0),
+       ($1, 'Owner', 'person', 110, 0),
        ($1, 'Status', 'status', 140, 1),
        ($1, 'Date', 'date', 140, 2)`,
       [project.id]
@@ -169,9 +201,9 @@ async function createProject(req, res, next) {
       Array.isArray(groups) && groups.length > 0
         ? groups
         : [
-            { title: 'Group Title', color: '#579bfc' },
-            { title: 'Group Title', color: '#a25ddc' },
-          ];
+          { title: 'Group Title', color: '#579bfc' },
+          { title: 'Group Title', color: '#a25ddc' },
+        ];
 
     for (let i = 0; i < initialGroups.length; i += 1) {
       const grp = typeof initialGroups[i] === 'string'

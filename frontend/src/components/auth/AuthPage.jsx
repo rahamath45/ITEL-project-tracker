@@ -109,7 +109,7 @@ export default function AuthPage({ onAuthSuccess }) {
             <ItelLogo variant="dark" showTagline height={34} />
             <div style={{ borderLeft: '1px solid rgba(255,255,255,0.2)', paddingLeft: 14 }}>
               <div style={{ fontSize: 17, fontWeight: 700, color: '#ffffff' }}>
-                iTEL Project Tracker
+                Hashtic Tracker
               </div>
               <div style={{ fontSize: 12, color: '#f5821f', fontWeight: 600 }}>
                 Team & Milestone OS
@@ -172,7 +172,7 @@ export default function AuthPage({ onAuthSuccess }) {
         </div>
 
         <div style={{ fontSize: 12, color: '#94a3b8' }}>
-          iTEL Foundation · iTEL Project Tracker
+          iTEL Foundation · Hashtic Tracker
         </div>
       </div>
 

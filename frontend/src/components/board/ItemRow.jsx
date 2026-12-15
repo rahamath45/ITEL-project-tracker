@@ -4,13 +4,14 @@ import {
   ChevronRight,
   MessageCirclePlus,
   MessageCircle,
+  MessageSquarePlus,
   User,
   Trash2,
 } from 'lucide-react';
 import {
   formatBoardDate,
-  getStatusColor,
-  getPriorityColor,
+  getStatusPillStyle,
+  getPriorityPillStyle,
 } from '../../utils/constants';
 import { highlightMatch } from '../../utils/highlight';
 import SubitemsTable from './SubitemsTable';
@@ -34,6 +35,8 @@ export default function ItemRow({
 }) {
   const [editingTitle, setEditingTitle] = useState(false);
   const [titleValue, setTitleValue] = useState(item.title);
+  const [editingComment, setEditingComment] = useState(false);
+  const [commentValue, setCommentValue] = useState('');
   const [editingCustomColId, setEditingCustomColId] = useState(null);
   const [customInputValue, setCustomInputValue] = useState('');
 
@@ -56,8 +59,22 @@ export default function ItemRow({
     onUpdateItem(item.id, { custom_values: nextCustom });
   };
 
+  const commitComment = () => {
+    setEditingComment(false);
+    const prevComment = (item.custom_values && item.custom_values.comment) || '';
+    const nextComment = commentValue.trim();
+    if (nextComment !== prevComment) {
+      onUpdateItem(item.id, {
+        custom_values: {
+          ...(item.custom_values || {}),
+          comment: nextComment,
+        },
+      });
+    }
+  };
+
   const renderColumnCell = (col) => {
-    if (col.type === 'person' && col.title === 'Person') {
+    if (col.type === 'person') {
       const isCellActive =
         activePopover?.type === 'item-person' && activePopover?.targetId === item.id;
 
@@ -116,11 +133,11 @@ export default function ItemRow({
     }
 
     if (col.type === 'status' && col.title === 'Status') {
+      const pill = getStatusPillStyle(item.status);
       return (
         <td key={col.id}>
           <div
-            className="status-cell-fill"
-            style={{ backgroundColor: getStatusColor(item.status) }}
+            className="cell-clickable"
             onClick={(e) =>
               onOpenPopover({
                 type: 'item-status',
@@ -130,7 +147,17 @@ export default function ItemRow({
               })
             }
           >
-            {item.status || ''}
+            <span
+              className="status-pill-badge"
+              style={{
+                backgroundColor: pill.bg,
+                color: pill.color,
+                borderColor: pill.border,
+              }}
+            >
+              <span className="status-pill-dot" style={{ backgroundColor: pill.dot }} />
+              <span>{item.status || 'Set status'}</span>
+            </span>
           </div>
         </td>
       );
@@ -156,16 +183,58 @@ export default function ItemRow({
       );
     }
 
-    // Custom added columns
-    const val = item.custom_values?.[col.id] || '';
-    if (col.type === 'status' || col.type === 'priority') {
-      const bgColor =
-        col.type === 'priority' ? getPriorityColor(val) : getStatusColor(val);
+    if (col.type === 'comments') {
+      const savedComment = (item.custom_values && item.custom_values.comment) || '';
       return (
         <td key={col.id}>
           <div
-            className="status-cell-fill"
-            style={{ backgroundColor: bgColor }}
+            className="cell-clickable comments-cell-btn"
+            onClick={() => {
+              if (!editingComment) {
+                setCommentValue(savedComment);
+                setEditingComment(true);
+              }
+            }}
+          >
+            {editingComment ? (
+              <input
+                type="text"
+                className="inline-title-input"
+                style={{ height: 26, fontSize: 12.5 }}
+                placeholder="Write a comment..."
+                value={commentValue}
+                autoFocus
+                onChange={(e) => setCommentValue(e.target.value)}
+                onBlur={commitComment}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') commitComment();
+                  if (e.key === 'Escape') setEditingComment(false);
+                }}
+              />
+            ) : savedComment ? (
+              <span className="comments-cell-preview" title={savedComment}>
+                {highlightMatch(savedComment, searchQuery)}
+              </span>
+            ) : (
+              <span className="comments-cell-empty">
+                <MessageSquarePlus size={13} />
+                <span>Add comment</span>
+              </span>
+            )}
+          </div>
+        </td>
+      );
+    }
+
+    // Custom added columns
+    const val = item.custom_values?.[col.id] || '';
+    if (col.type === 'status' || col.type === 'priority') {
+      const pill =
+        col.type === 'priority' ? getPriorityPillStyle(val) : getStatusPillStyle(val);
+      return (
+        <td key={col.id}>
+          <div
+            className="cell-clickable"
             onClick={(e) =>
               onOpenPopover({
                 type: 'item-custom-status',
@@ -178,7 +247,17 @@ export default function ItemRow({
               })
             }
           >
-            {val}
+            <span
+              className="status-pill-badge"
+              style={{
+                backgroundColor: pill.bg,
+                color: pill.color,
+                borderColor: pill.border,
+              }}
+            >
+              <span className="status-pill-dot" style={{ backgroundColor: pill.dot }} />
+              <span>{val || 'Select'}</span>
+            </span>
           </div>
         </td>
       );
@@ -317,12 +396,12 @@ export default function ItemRow({
               <button
                 type="button"
                 className="updates-bubble-btn"
-                title="Start conversation / Updates & Activity Log"
+                title="Open Updates, Activity & Files"
                 onClick={() => onOpenUpdates(item)}
               >
                 {item.updates_count > 0 ? (
                   <>
-                    <MessageCircle size={17} color="#0073ea" />
+                    <MessageCircle size={17} color="#2563eb" />
                     <span className="updates-count-badge">{item.updates_count}</span>
                   </>
                 ) : (

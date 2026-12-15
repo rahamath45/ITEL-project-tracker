@@ -1,17 +1,14 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
-import { Plus, Check, X } from 'lucide-react';
+import { Check, X } from 'lucide-react';
 import { api, getAuthToken, setAuthToken } from './api/client';
-import { GROUP_COLORS, STATUS_OPTIONS, formatBoardDate } from './utils/constants';
+import { GROUP_COLORS, formatBoardDate } from './utils/constants';
 import AuthPage from './components/auth/AuthPage';
 import TopBar from './components/layout/TopBar';
 import LeftRail from './components/layout/LeftRail';
 import WorkspaceSidebar from './components/layout/WorkspaceSidebar';
 import BoardHeader from './components/board/BoardHeader';
-import BoardToolbar from './components/board/BoardToolbar';
 import GroupSection from './components/board/GroupSection';
 import BulkActionBar from './components/board/BulkActionBar';
-import BoardViews from './components/board/BoardViews';
-import { MyWorkView, InsightsView, AutomateView } from './components/board/CreativeViews';
 import ActivityLogView from './components/board/ActivityLogView';
 import AdminUsersView from './components/admin/AdminUsersView';
 import PersonPicker from './components/popovers/PersonPicker';
@@ -39,13 +36,8 @@ export default function App() {
   const [activeRailSection, setActiveRailSection] = useState('workspace');
   const [activeView, setActiveView] = useState('table');
 
-  // Filter, Sort & Group By state
+  // Search & Selection state
   const [searchQuery, setSearchQuery] = useState('');
-  const [personFilterId, setPersonFilterId] = useState(null);
-  const [statusFilter, setStatusFilter] = useState(null);
-  const [sortBy, setSortBy] = useState('default');
-  const [groupBy, setGroupBy] = useState('group'); // 'group' | 'status' | 'person' | 'date'
-  const [showEmptyGroups, setShowEmptyGroups] = useState(true);
   const [selectedItemIds, setSelectedItemIds] = useState([]);
 
   // Inline New Group Creator state
@@ -156,8 +148,6 @@ export default function App() {
     setActiveProjectId(projectId);
     setSelectedItemIds([]);
     setSearchQuery('');
-    setPersonFilterId(null);
-    setStatusFilter(null);
     setAddingGroup(false);
     await loadBoard(projectId);
   };
@@ -180,11 +170,6 @@ export default function App() {
     }
   };
 
-  const handleToggleFavoriteProject = async (projectId, is_favorite) => {
-    const updated = await api.updateProject(projectId, { is_favorite });
-    setProjects((prev) => prev.map((p) => (p.id === projectId ? updated : p)));
-  };
-
   const handleDeleteProject = async (projectId) => {
     await api.deleteProject(projectId);
     const remaining = projects.filter((p) => p.id !== projectId);
@@ -201,7 +186,7 @@ export default function App() {
 
   const handleExportCsv = () => {
     if (!boardData?.project) return;
-    const rows = [['Group', 'Item', 'Subitem', 'Person/Owner', 'Status', 'Date']];
+    const rows = [['Group', 'Item', 'Subitem', 'Owner', 'Status', 'Date', 'Comments']];
     for (const grp of boardData.groups || []) {
       for (const item of grp.items || []) {
         const peopleNames = (item.assignees || []).map((a) => a.name).join('; ');
@@ -212,6 +197,7 @@ export default function App() {
           peopleNames,
           item.status || '',
           item.due_date || '',
+          item.custom_values?.comment || item.latest_comment || '',
         ]);
         for (const sub of item.subitems || []) {
           const ownerNames = (sub.owners || []).map((o) => o.name).join('; ');
@@ -222,6 +208,7 @@ export default function App() {
             ownerNames,
             sub.status || '',
             sub.due_date || '',
+            sub.custom_values?.comment || '',
           ]);
         }
       }
@@ -285,18 +272,6 @@ export default function App() {
   const handleCreateItem = async (groupId, title) => {
     await api.createItem(groupId, { title });
     await loadBoard(activeProjectId);
-  };
-
-  const handleQuickAddItem = async () => {
-    let targetGroupId = boardData?.groups?.[0]?.id;
-    if (!targetGroupId && activeProjectId) {
-      const grp = await api.createGroup(activeProjectId, { title: 'New Group' });
-      targetGroupId = grp.id;
-    }
-    if (targetGroupId) {
-      await api.createItem(targetGroupId, { title: 'New item' });
-      await loadBoard(activeProjectId);
-    }
   };
 
   const handleUpdateItem = async (itemId, payload) => {
@@ -390,11 +365,6 @@ export default function App() {
     await loadBoard(activeProjectId);
   };
 
-  const handleToggleHideColumn = async (columnId, is_hidden) => {
-    await api.updateColumn(columnId, { is_hidden });
-    await loadBoard(activeProjectId);
-  };
-
   // People
   const handleInvitePerson = async (payload) => {
     const created = await api.createPerson(payload);
@@ -402,21 +372,16 @@ export default function App() {
     return created;
   };
 
-  const handleDeletePerson = async (personId) => {
-    await api.deletePerson(personId);
-    setPeople((prev) => prev.filter((p) => p.id !== personId));
-    await loadBoard(activeProjectId);
-  };
-
   const processedGroups = useMemo(() => {
     if (!boardData?.groups) return [];
     const q = searchQuery.trim().toLowerCase();
-    const hasFilter = Boolean(q || personFilterId || statusFilter !== null);
+    if (!q) return boardData.groups;
 
     const itemMatchesQuery = (item) => {
-      if (!q) return true;
       if (item.title.toLowerCase().includes(q)) return true;
       if ((item.status || '').toLowerCase().includes(q)) return true;
+      if ((item.custom_values?.comment || '').toLowerCase().includes(q)) return true;
+      if ((item.latest_comment || '').toLowerCase().includes(q)) return true;
       if (formatBoardDate(item.due_date).toLowerCase().includes(q)) return true;
       if ((item.assignees || []).some((a) => a.name.toLowerCase().includes(q))) return true;
       if (
@@ -431,6 +396,7 @@ export default function App() {
           (s) =>
             s.title.toLowerCase().includes(q) ||
             (s.status || '').toLowerCase().includes(q) ||
+            (s.custom_values?.comment || '').toLowerCase().includes(q) ||
             formatBoardDate(s.due_date).toLowerCase().includes(q) ||
             (s.owners || []).some((o) => o.name.toLowerCase().includes(q))
         )
@@ -440,124 +406,13 @@ export default function App() {
       return false;
     };
 
-    const filterAndSortItems = (list) => {
-      let filtered = list.filter((item) => {
-        if (!itemMatchesQuery(item)) return false;
-
-        if (personFilterId) {
-          const itemHasPerson = (item.assignees || []).some(
-            (a) => a.id === personFilterId
-          );
-          const subHasPerson = (item.subitems || []).some((s) =>
-            (s.owners || []).some((o) => o.id === personFilterId)
-          );
-          if (!itemHasPerson && !subHasPerson) return false;
-        }
-
-        if (statusFilter !== null) {
-          if ((item.status || '') !== statusFilter) return false;
-        }
-
-        return true;
-      });
-
-      if (sortBy === 'title_asc') {
-        filtered = [...filtered].sort((a, b) => a.title.localeCompare(b.title));
-      } else if (sortBy === 'title_desc') {
-        filtered = [...filtered].sort((a, b) => b.title.localeCompare(a.title));
-      } else if (sortBy === 'status') {
-        filtered = [...filtered].sort((a, b) =>
-          (a.status || 'zzz').localeCompare(b.status || 'zzz')
-        );
-      } else if (sortBy === 'date') {
-        filtered = [...filtered].sort((a, b) =>
-          (a.due_date || '9999-99-99').localeCompare(b.due_date || '9999-99-99')
-        );
-      }
-
-      return filtered;
-    };
-
-    if (groupBy === 'group') {
-      const nativeGroups = boardData.groups.map((grp) => ({
+    return boardData.groups
+      .map((grp) => ({
         ...grp,
-        items: filterAndSortItems(grp.items || []),
-      }));
-
-      if (hasFilter) {
-        return nativeGroups.filter((g) => {
-          const groupTitleMatches =
-            Boolean(q) &&
-            !personFilterId &&
-            statusFilter === null &&
-            g.title.toLowerCase().includes(q);
-          return groupTitleMatches || g.items.length > 0;
-        });
-      }
-
-      return showEmptyGroups
-        ? nativeGroups
-        : nativeGroups.filter((g) => g.items.length > 0);
-    }
-
-    const allFiltered = filterAndSortItems(
-      boardData.groups.flatMap((g) => g.items || [])
-    );
-
-    if (groupBy === 'status') {
-      const buckets = STATUS_OPTIONS.map((opt) => ({
-        id: `status-${opt.value || 'empty'}`,
-        title: opt.displayLabel || opt.label,
-        color: opt.color,
-        isVirtual: true,
-        items: allFiltered.filter((it) => (it.status || '') === opt.value),
-      }));
-      return showEmptyGroups ? buckets : buckets.filter((b) => b.items.length > 0);
-    }
-
-    if (groupBy === 'person') {
-      const personBuckets = people.map((p) => ({
-        id: `person-${p.id}`,
-        title: p.name,
-        color: p.avatar_color || '#2563eb',
-        isVirtual: true,
-        items: allFiltered.filter((it) =>
-          (it.assignees || []).some((a) => a.id === p.id)
-        ),
-      }));
-      personBuckets.push({
-        id: 'person-unassigned',
-        title: 'Unassigned',
-        color: '#94a3b8',
-        isVirtual: true,
-        items: allFiltered.filter((it) => !it.assignees || it.assignees.length === 0),
-      });
-      return showEmptyGroups
-        ? personBuckets
-        : personBuckets.filter((b) => b.items.length > 0);
-    }
-
-    if (groupBy === 'date') {
-      const dateMap = new Map();
-      for (const it of allFiltered) {
-        const key = it.due_date || 'no-date';
-        if (!dateMap.has(key)) dateMap.set(key, []);
-        dateMap.get(key).push(it);
-      }
-      const keys = Array.from(dateMap.keys()).sort((a, b) =>
-        a === 'no-date' ? 1 : b === 'no-date' ? -1 : a.localeCompare(b)
-      );
-      return keys.map((k, idx) => ({
-        id: `date-${k}`,
-        title: k === 'no-date' ? 'No Date' : formatBoardDate(k),
-        color: k === 'no-date' ? '#94a3b8' : GROUP_COLORS[idx % GROUP_COLORS.length],
-        isVirtual: true,
-        items: dateMap.get(k),
-      }));
-    }
-
-    return boardData.groups;
-  }, [boardData, people, searchQuery, personFilterId, statusFilter, sortBy, groupBy, showEmptyGroups]);
+        items: (grp.items || []).filter(itemMatchesQuery),
+      }))
+      .filter((g) => g.title.toLowerCase().includes(q) || g.items.length > 0);
+  }, [boardData, searchQuery]);
 
   const currentUser = authUser || people[0] || {
     id: 1,
@@ -610,19 +465,12 @@ export default function App() {
         isAdmin={isAdmin}
         boardData={boardData}
         projects={projects}
+        searchQuery={searchQuery}
+        onSearchChange={setSearchQuery}
         onSelectProject={(pid) => {
           setActiveRailSection('workspace');
           setActiveView('table');
           handleSelectProject(pid);
-        }}
-        onOpenAdminUsers={() => {
-          setActiveRailSection('admin-users');
-          setActiveView('admin-users');
-        }}
-        onOpenNewProject={() => setNewProjectModalOpen(true)}
-        onOpenActivityLog={() => {
-          setActiveRailSection('activity');
-          setActiveView('activity');
         }}
         onOpenChangePassword={() => setChangePasswordOpen(true)}
         onLogout={handleLogout}
@@ -635,16 +483,12 @@ export default function App() {
           onSelectSection={(sec) => {
             setActiveRailSection(sec);
             if (sec === 'workspace') setActiveView('table');
-            else if (sec === 'mywork') setActiveView('mywork');
             else if (sec === 'activity') setActiveView('activity');
-            else if (sec === 'insights') setActiveView('insights');
-            else if (sec === 'automations') setActiveView('automate');
             else if (sec === 'admin-users' && isAdmin) setActiveView('admin-users');
-            else if (sec === 'favorites') setActiveView('table');
           }}
         />
 
-        {!(activeView === 'admin-users' && isAdmin) && (
+        {!((activeView === 'admin-users' || activeView === 'activity') && isAdmin) && (
           <WorkspaceSidebar
             workspace={workspace}
             projects={projects}
@@ -652,13 +496,15 @@ export default function App() {
             boardData={boardData}
             peopleCount={people.length}
             isAdmin={isAdmin}
-            onSelectProject={handleSelectProject}
+            onSelectProject={(pid) => {
+              setActiveRailSection('workspace');
+              setActiveView('table');
+              handleSelectProject(pid);
+            }}
             onOpenNewProject={() => setNewProjectModalOpen(true)}
             onRenameProject={handleRenameProject}
             onDeleteProject={handleDeleteProject}
             onRenameWorkspace={handleRenameWorkspace}
-            onToggleFavoriteProject={handleToggleFavoriteProject}
-            favoritesOnly={activeRailSection === 'favorites'}
           />
         )}
 
@@ -700,103 +546,32 @@ export default function App() {
             <div style={{ padding: 40, color: '#64748b' }}>
               Loading workspace...
             </div>
+          ) : activeView === 'activity' && isAdmin ? (
+            <div className="board-scroll-area" style={{ paddingTop: 24 }}>
+              <ActivityLogView
+                project={boardData?.project}
+                people={people}
+              />
+            </div>
           ) : boardData?.project ? (
             <>
               <BoardHeader
                 project={boardData.project}
                 groups={boardData.groups || []}
                 people={people}
-                isAdmin={isAdmin}
-                activeView={activeView}
-                onChangeView={setActiveView}
-                onRenameProject={handleRenameProject}
-                onDeleteProject={handleDeleteProject}
+                allCollapsed={allCollapsed}
                 onTriggerNewGroup={openInlineNewGroup}
+                onToggleCollapseAll={handleToggleCollapseAll}
                 onOpenInviteModal={() => setInviteModalOpen(true)}
                 onExportCsv={handleExportCsv}
-                canDeleteProject={projects.length > 1}
               />
 
-              {activeView === 'table' && (
-                <BoardToolbar
-                  people={people}
-                  columns={boardData.columns || []}
-                  searchQuery={searchQuery}
-                  onSearchChange={setSearchQuery}
-                  personFilterId={personFilterId}
-                  onPersonFilterChange={setPersonFilterId}
-                  statusFilter={statusFilter}
-                  onStatusFilterChange={setStatusFilter}
-                  sortBy={sortBy}
-                  onSortChange={setSortBy}
-                  groupBy={groupBy}
-                  onGroupByChange={setGroupBy}
-                  showEmptyGroups={showEmptyGroups}
-                  onShowEmptyGroupsChange={setShowEmptyGroups}
-                  allCollapsed={allCollapsed}
-                  onToggleCollapseAll={handleToggleCollapseAll}
-                  onQuickAddItem={handleQuickAddItem}
-                  onAddGroup={openInlineNewGroup}
-                  onToggleHideColumn={handleToggleHideColumn}
-                  onOpenNewProject={() => setNewProjectModalOpen(true)}
-                  onExportCsv={handleExportCsv}
-                />
-              )}
-
               <div className="board-scroll-area">
-                {activeView === 'kanban' ? (
-                  <BoardViews
-                    groups={processedGroups}
-                    onUpdateItem={handleUpdateItem}
-                  />
-                ) : activeView === 'mywork' ? (
-                  <MyWorkView
-                    groups={processedGroups}
-                    people={people}
-                    currentUser={currentUser}
-                    onUpdateItem={handleUpdateItem}
-                  />
-                ) : activeView === 'insights' ? (
-                  <InsightsView
-                    groups={boardData.groups || []}
-                    people={people}
-                  />
-                ) : activeView === 'automate' ? (
-                  <AutomateView project={boardData.project} />
-                ) : activeView === 'activity' ? (
-                  <ActivityLogView
-                    project={boardData.project}
-                    people={people}
-                  />
-                ) : (
-                  <>
-                    {processedGroups.map((group) => (
-                      <GroupSection
-                        key={group.id}
-                        group={group}
-                        columns={boardData.columns || []}
-                        searchQuery={searchQuery}
-                        selectedItemIds={selectedItemIds}
-                        onToggleSelectItem={toggleSelectItem}
-                        onToggleSelectGroup={toggleSelectGroup}
-                        activePopover={activePopover}
-                        onUpdateGroup={handleUpdateGroup}
-                        onDeleteGroup={handleDeleteGroup}
-                        onCreateItem={handleCreateItem}
-                        onUpdateItem={handleUpdateItem}
-                        onDeleteItem={handleDeleteItem}
-                        onCreateSubitem={handleCreateSubitem}
-                        onUpdateSubitem={handleUpdateSubitem}
-                        onDeleteSubitem={handleDeleteSubitem}
-                        onOpenPopover={setActivePopover}
-                        onOpenUpdates={(item) => setUpdatesDrawerItem(item)}
-                        onOpenAddColumn={(rect) => setAddColumnAnchor(rect)}
-                      />
-                    ))}
-
-                    {addingGroup ? (
+                <>
+                    {addingGroup && (
                       <form
                         className="inline-new-group-card"
+                        style={{ marginBottom: 18 }}
                         onSubmit={(e) => {
                           e.preventDefault();
                           handleAddGroup(newGroupTitle || 'New Group', newGroupColor);
@@ -851,18 +626,32 @@ export default function App() {
                           <X size={16} />
                         </button>
                       </form>
-                    ) : (
-                      <button
-                        type="button"
-                        className="add-new-group-btn"
-                        onClick={openInlineNewGroup}
-                      >
-                        <Plus size={15} />
-                        <span>Add new group</span>
-                      </button>
                     )}
+
+                    {processedGroups.map((group) => (
+                      <GroupSection
+                        key={group.id}
+                        group={group}
+                        columns={boardData.columns || []}
+                        searchQuery={searchQuery}
+                        selectedItemIds={selectedItemIds}
+                        onToggleSelectItem={toggleSelectItem}
+                        onToggleSelectGroup={toggleSelectGroup}
+                        activePopover={activePopover}
+                        onUpdateGroup={handleUpdateGroup}
+                        onDeleteGroup={handleDeleteGroup}
+                        onCreateItem={handleCreateItem}
+                        onUpdateItem={handleUpdateItem}
+                        onDeleteItem={handleDeleteItem}
+                        onCreateSubitem={handleCreateSubitem}
+                        onUpdateSubitem={handleUpdateSubitem}
+                        onDeleteSubitem={handleDeleteSubitem}
+                        onOpenPopover={setActivePopover}
+                        onOpenUpdates={(item) => setUpdatesDrawerItem(item)}
+                        onOpenAddColumn={(rect) => setAddColumnAnchor(rect)}
+                      />
+                    ))}
                   </>
-                )}
               </div>
             </>
           ) : (

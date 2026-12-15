@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
-import { Plus, User, Trash2 } from 'lucide-react';
-import { formatBoardDate, getStatusColor } from '../../utils/constants';
+import { Plus, User, Trash2, MessageSquarePlus } from 'lucide-react';
+import { formatBoardDate, getStatusPillStyle } from '../../utils/constants';
 import { highlightMatch } from '../../utils/highlight';
 
 export default function SubitemsTable({
@@ -17,6 +17,8 @@ export default function SubitemsTable({
   const [newSubTitle, setNewSubTitle] = useState('');
   const [editingId, setEditingId] = useState(null);
   const [editingText, setEditingText] = useState('');
+  const [editingCommentId, setEditingCommentId] = useState(null);
+  const [commentText, setCommentText] = useState('');
 
   const handleAddKeyDown = async (e) => {
     if (e.key === 'Enter' && newSubTitle.trim()) {
@@ -41,6 +43,20 @@ export default function SubitemsTable({
     }
   };
 
+  const commitComment = (sub) => {
+    setEditingCommentId(null);
+    const prevComment = (sub.custom_values && sub.custom_values.comment) || '';
+    const nextComment = commentText.trim();
+    if (nextComment !== prevComment) {
+      onUpdateSubitem(sub.id, {
+        custom_values: {
+          ...(sub.custom_values || {}),
+          comment: nextComment,
+        },
+      });
+    }
+  };
+
   return (
     <tr className="subitems-container-row">
       <td colSpan={99} style={{ '--group-color': groupColor }}>
@@ -52,6 +68,7 @@ export default function SubitemsTable({
               <col style={{ width: 100 }} />
               <col style={{ width: 130 }} />
               <col style={{ width: 130 }} />
+              <col style={{ width: 200 }} />
               <col style={{ width: 44 }} />
             </colgroup>
             <thead>
@@ -63,6 +80,7 @@ export default function SubitemsTable({
                 <th>Owner</th>
                 <th>Status</th>
                 <th>Date</th>
+                <th>Comments</th>
                 <th style={{ textAlign: 'left', paddingLeft: 10, borderRight: 'none' }}>
                   <button
                     type="button"
@@ -179,20 +197,37 @@ export default function SubitemsTable({
 
                     {/* Status cell */}
                     <td>
-                      <div
-                        className="status-cell-fill"
-                        style={{ backgroundColor: getStatusColor(sub.status) }}
-                        onClick={(e) =>
-                          onOpenPopover({
-                            type: 'subitem-status',
-                            targetId: sub.id,
-                            currentValue: sub.status || '',
-                            anchorRect: e.currentTarget.getBoundingClientRect(),
-                          })
-                        }
-                      >
-                        {sub.status || ''}
-                      </div>
+                      {(() => {
+                        const pill = getStatusPillStyle(sub.status);
+                        return (
+                          <div
+                            className="cell-clickable"
+                            onClick={(e) =>
+                              onOpenPopover({
+                                type: 'subitem-status',
+                                targetId: sub.id,
+                                currentValue: sub.status || '',
+                                anchorRect: e.currentTarget.getBoundingClientRect(),
+                              })
+                            }
+                          >
+                            <span
+                              className="status-pill-badge"
+                              style={{
+                                backgroundColor: pill.bg,
+                                color: pill.color,
+                                borderColor: pill.border,
+                              }}
+                            >
+                              <span
+                                className="status-pill-dot"
+                                style={{ backgroundColor: pill.dot }}
+                              />
+                              <span>{sub.status || 'Set status'}</span>
+                            </span>
+                          </div>
+                        );
+                      })()}
                     </td>
 
                     {/* Date cell */}
@@ -214,6 +249,45 @@ export default function SubitemsTable({
                       </div>
                     </td>
 
+                    {/* Comments cell */}
+                    <td>
+                      <div
+                        className="cell-clickable comments-cell-btn"
+                        onClick={() => {
+                          if (editingCommentId !== sub.id) {
+                            setEditingCommentId(sub.id);
+                            setCommentText((sub.custom_values && sub.custom_values.comment) || '');
+                          }
+                        }}
+                      >
+                        {editingCommentId === sub.id ? (
+                          <input
+                            type="text"
+                            className="inline-title-input"
+                            style={{ height: 26, fontSize: 12.5 }}
+                            placeholder="Write a comment..."
+                            value={commentText}
+                            autoFocus
+                            onChange={(e) => setCommentText(e.target.value)}
+                            onBlur={() => commitComment(sub)}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter') commitComment(sub);
+                              if (e.key === 'Escape') setEditingCommentId(null);
+                            }}
+                          />
+                        ) : sub.custom_values?.comment ? (
+                          <span className="comments-cell-preview" title={sub.custom_values.comment}>
+                            {highlightMatch(sub.custom_values.comment, searchQuery)}
+                          </span>
+                        ) : (
+                          <span className="comments-cell-empty">
+                            <MessageSquarePlus size={13} />
+                            <span>Add comment</span>
+                          </span>
+                        )}
+                      </div>
+                    </td>
+
                     <td style={{ borderRight: 'none' }} />
                   </tr>
                 );
@@ -224,7 +298,7 @@ export default function SubitemsTable({
                 <td>
                   <input type="checkbox" className="monday-checkbox" disabled />
                 </td>
-                <td colSpan={5} style={{ paddingLeft: 4 }}>
+                <td colSpan={6} style={{ paddingLeft: 4 }}>
                   <input
                     type="text"
                     className="inline-add-input"

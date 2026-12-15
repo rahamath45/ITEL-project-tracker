@@ -13,7 +13,7 @@ async function startServer() {
   }
 
   app.listen(PORT, () => {
-    console.log(`iTEL Project Tracker API running on http://localhost:${PORT}`);
+    console.log(`Hashtic Tracker API running on http://localhost:${PORT}`);
   });
 }
 
